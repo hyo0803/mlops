@@ -1,0 +1,45 @@
+schema: '2.0'
+stages:
+  kaggle:
+    cmd: python -m estate.data.kaggle --src data/raw/kaggle/all_v2.csv --out 
+      data/interim/kaggle.csv
+    deps:
+    - path: data/raw/kaggle
+      hash: md5
+      md5: fa0210fc85f6b7bf7e0d53f4fd911aea.dir
+      size: 408065199
+      nfiles: 1
+    - path: estate/data/kaggle.py
+      hash: md5
+      md5: 2d52b926ce6af1d546d22e55421748dc
+      size: 1118
+    - path: estate/data/schema.py
+      hash: md5
+      md5: e44706f716d70fcbe3006f113df33c66
+      size: 1797
+    outs:
+    - path: data/interim/kaggle.csv
+      hash: md5
+      md5: e7b6a46b1df2050e828a60366ec6aecd
+      size: 31390845
+  build:
+    cmd: python -m estate.data.build data/interim/kaggle.csv --out 
+      data/processed/listings.csv
+    deps:
+    - path: data/interim/kaggle.csv
+      hash: md5
+      md5: e7b6a46b1df2050e828a60366ec6aecd
+      size: 31390845
+    - path: estate/data/build.py
+      hash: md5
+      md5: f73e161c11e2ba5ada3ae78b603ccf9e
+      size: 1179
+    - path: estate/data/schema.py
+      hash: md5
+      md5: e44706f716d70fcbe3006f113df33c66
+      size: 1797
+    outs:
+    - path: data/processed/listings.csv
+      hash: md5
+      md5: afa5c3846fb182f038f63b000cf09664
+      size: 31320150
