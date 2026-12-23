@@ -1,0 +1,12 @@
+train:
+  data: data/processed/listings.csv
+  max_rows: 200000     # подвыборка для скорости; null — весь датасет
+  test_size: 0.2
+  n_folds: 5
+  random_state: 42
+  min_gain_mae: 0.01   # новая модель — champion, если MAE лучше на 1% и MAPE не хуже
+  rf:
+    n_estimators: 60
+    max_depth: 14
+    min_samples_leaf: 20
+    max_features: 0.5

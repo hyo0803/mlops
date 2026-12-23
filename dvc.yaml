@@ -17,3 +17,17 @@ stages:
     outs:
       - data/processed/listings.csv
 
+
+  train:
+    cmd: python -m estate.ml.train
+    deps:
+      - data/processed/listings.csv
+      - estate/ml/train.py
+      - estate/ml/preprocess.py
+    params:
+      - train
+    outs:
+      - artifact/model.joblib
+    metrics:
+      - metrics.json:
+          cache: false
