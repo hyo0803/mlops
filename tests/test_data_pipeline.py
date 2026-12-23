@@ -92,3 +92,11 @@ def test_geocoder_caches_misses(tmp_path):
     assert geo2("несуществующий адрес") == (None, None)
     assert len(calls) == 1
 
+
+
+def test_kaggle_drops_placeholder_coordinates():
+    raw = pd.DataFrame([
+        {**listing(geo_lat=55.75396, geo_lon=37.620393), "region": kaggle.MOSCOW_REGION},
+        {**listing(), "region": kaggle.MOSCOW_REGION},
+    ])
+    assert len(kaggle.convert(raw)) == 1

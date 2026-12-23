@@ -1,0 +1,30 @@
+services:
+  api:
+    build: .
+    environment:
+      APP_TOKEN: ${APP_TOKEN:?задайте APP_TOKEN в .env}
+      ORIGIN: http://localhost:8000
+      MODEL_PATH: artifact/model.joblib
+      DATABASE_URL: postgresql+psycopg://estate:${POSTGRES_PASSWORD:-estate}@db:5432/estate
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: estate
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-estate}
+      POSTGRES_DB: estate
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U estate -d estate"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

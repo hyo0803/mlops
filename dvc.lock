@@ -11,8 +11,8 @@ stages:
       nfiles: 1
     - path: estate/data/kaggle.py
       hash: md5
-      md5: 2d52b926ce6af1d546d22e55421748dc
-      size: 1118
+      md5: 83867ef5c07e18397ce4b37d32e1075e
+      size: 1520
     - path: estate/data/schema.py
       hash: md5
       md5: e44706f716d70fcbe3006f113df33c66
@@ -20,16 +20,16 @@ stages:
     outs:
     - path: data/interim/kaggle.csv
       hash: md5
-      md5: e7b6a46b1df2050e828a60366ec6aecd
-      size: 31390845
+      md5: 1c9a549d8be1694978252c63be36e857
+      size: 30503342
   build:
     cmd: python -m estate.data.build data/interim/kaggle.csv --out 
       data/processed/listings.csv
     deps:
     - path: data/interim/kaggle.csv
       hash: md5
-      md5: e7b6a46b1df2050e828a60366ec6aecd
-      size: 31390845
+      md5: 1c9a549d8be1694978252c63be36e857
+      size: 30503342
     - path: estate/data/build.py
       hash: md5
       md5: f73e161c11e2ba5ada3ae78b603ccf9e
@@ -41,23 +41,23 @@ stages:
     outs:
     - path: data/processed/listings.csv
       hash: md5
-      md5: afa5c3846fb182f038f63b000cf09664
-      size: 31320150
+      md5: c04c5af5a530929f91db0c457b4c033a
+      size: 30435020
   train:
     cmd: python -m estate.ml.train
     deps:
     - path: data/processed/listings.csv
       hash: md5
-      md5: afa5c3846fb182f038f63b000cf09664
-      size: 31320150
+      md5: c04c5af5a530929f91db0c457b4c033a
+      size: 30435020
     - path: estate/ml/preprocess.py
       hash: md5
       md5: 61e8233cf32fe4fb29aea9d321859b6f
       size: 6167
     - path: estate/ml/train.py
       hash: md5
-      md5: 427577b47d9ad986be5bacda566730e4
-      size: 9309
+      md5: bd7544ff5cc084075eed69c8cbd7786f
+      size: 10134
     params:
       params.yaml:
         train:
@@ -75,9 +75,9 @@ stages:
     outs:
     - path: artifact/model.joblib
       hash: md5
-      md5: 71dcc3937425db4979912c75b3287a49
-      size: 7760824
+      md5: 2b3786dcf0a97456638f58f4658f2b7c
+      size: 7814041
     - path: metrics.json
       hash: md5
-      md5: b2c81a92064664bb8dd5bb7a14a96899
-      size: 588
+      md5: 262e02c4488bb652e4f78403bfc5644c
+      size: 589
