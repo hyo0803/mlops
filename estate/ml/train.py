@@ -16,6 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import joblib
+from dotenv import load_dotenv
 import mlflow
 import numpy as np
 import pandas as pd
@@ -130,13 +131,25 @@ def should_promote(new, champion, min_gain):
     )
 
 
-def champion_metrics(client):
+def evaluate_champion(client, X_test, y_test, load_model=None):
+    """Текущий champion на ТОМ ЖЕ holdout, что и кандидат: честное сравнение.
+
+    Возвращает (версия, метрики) или (None, None), если чемпиона нет. Если чемпиона
+    не удаётся применить к новым данным (другой набор признаков и т.п.), он считается
+    устаревшим и метрики не возвращаются — кандидат его заменит.
+    """
     try:
         mv = client.get_model_version_by_alias(REGISTRY_NAME, "champion")
     except MlflowException:
         return None, None
-    m = client.get_run(mv.run_id).data.metrics
-    return mv.version, {"mae": m["test_mae"], "mape": m["test_mape"]}
+    try:
+        load_model = load_model or mlflow.sklearn.load_model
+        champion = load_model(f"models:/{REGISTRY_NAME}/{mv.version}")
+        pred = np.expm1(champion.predict(X_test))
+    except Exception as exc:  # noqa: BLE001 — любая несовместимость = устаревший чемпион
+        print(f"  champion v{mv.version} не применяется к новым данным: {exc}")
+        return mv.version, None
+    return mv.version, metrics(y_test, pred)
 
 
 def importance_figure(pipe):
@@ -189,7 +202,6 @@ def train(params):
         raise RuntimeError("модель не лучше baseline_const — не регистрируем")
 
     result = {"cv_mean": cv_mean, "cv_std": cv_std, "test": test, "baseline": baseline}
-    METRICS_PATH.write_text(json.dumps(result, indent=2, ensure_ascii=False))
 
     metadata = {
         "model_name": REGISTRY_NAME,
@@ -207,14 +219,17 @@ def train(params):
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"pipeline": pipe, "metadata": metadata}, MODEL_PATH, compress=3)
 
-    log_to_mlflow(pipe, params, result, metadata, X_test.head(3))
+    result["gate"] = log_to_mlflow(pipe, params, result, metadata, X_test, y_test)
+    METRICS_PATH.write_text(json.dumps(result, indent=2, ensure_ascii=False))
     return result
 
 
-def log_to_mlflow(pipe, params, result, metadata, example):
-    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "sqlite:///mlflow.db"))
+def log_to_mlflow(pipe, params, result, metadata, X_test, y_test):
+    mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5001"))
     mlflow.set_experiment(EXPERIMENT)
     client = MlflowClient()
+    # Чемпиона оцениваем до регистрации кандидата, на том же holdout
+    old_version, old = evaluate_champion(client, X_test, y_test)
 
     with mlflow.start_run(run_name=f"rf_depth{params['rf']['max_depth']}") as run:
         mlflow.log_params({**{f"rf_{k}": v for k, v in params["rf"].items()},
@@ -224,21 +239,28 @@ def log_to_mlflow(pipe, params, result, metadata, example):
                          "data_md5": metadata["data_md5"], "data_path": params["data"]})
         for group in ("cv_mean", "cv_std", "test", "baseline"):
             mlflow.log_metrics({f"{group}_{k}": v for k, v in result[group].items()})
+        if old is not None:
+            mlflow.log_metrics({f"champion_{k}": v for k, v in old.items()})
         mlflow.log_dict(metadata, "metadata.json")
         mlflow.log_figure(importance_figure(pipe), "feature_importances.png")
-        info = mlflow.sklearn.log_model(pipe, name="model", input_example=example,
+        info = mlflow.sklearn.log_model(pipe, name="model", input_example=X_test.head(3),
                                         registered_model_name=REGISTRY_NAME,
                                         skops_trusted_types=TRUSTED_TYPES)
 
-    version = info.registered_model_version
-    old_version, old = champion_metrics(client)
+    version = int(info.registered_model_version)
     promote = should_promote(result["test"], old, params["min_gain_mae"])
     client.set_registered_model_alias(REGISTRY_NAME, "challenger", version)
     if promote:
         client.set_registered_model_alias(REGISTRY_NAME, "champion", version)
+    if old is not None:
+        print(f"  champion v{old_version} на том же holdout: MAE {old['mae'] / 1e6:.2f} млн, "
+              f"MAPE {old['mape']:.1f}%")
     print(f"MLflow run {run.info.run_id}: {REGISTRY_NAME} v{version}, "
           f"champion до: v{old_version}, стала champion: {promote}")
+    return {"model_version": version, "champion_before": int(old_version or 0),
+            "promoted": int(promote)}
 
 
 if __name__ == "__main__":
+    load_dotenv()
     train(load_params())

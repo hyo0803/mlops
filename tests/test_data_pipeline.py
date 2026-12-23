@@ -148,3 +148,31 @@ def test_geocoder_tries_simplified_address(tmp_path):
 
     assert Geocoder(str(tmp_path / "c.csv"), fetch=fetch)(long) == (55.5, 37.3)
     assert len(asked) == 2
+
+
+LIMITS = {"min_geocoded_share": 0.7, "min_valid_share": 0.6, "median_price_range": [5e6, 2e8]}
+
+
+def test_good_batch_passes():
+    from estate.data.validate_batch import check
+
+    report, problems = check(pd.DataFrame([listing(source_id=str(i)) for i in range(10)]), LIMITS)
+    assert problems == []
+    assert report["ok"] == 1
+
+
+def test_batch_without_coordinates_is_rejected():
+    from estate.data.validate_batch import check
+
+    rows = [listing(geo_lat=None, geo_lon=None)] * 8 + [listing()] * 2
+    report, problems = check(pd.DataFrame(rows), LIMITS)
+    assert report["ok"] == 0
+    assert any("координаты" in p for p in problems)
+
+
+def test_broken_format_is_rejected():
+    from estate.data.validate_batch import check
+
+    rows = [listing(rooms=None, area=None, price=None)] * 9 + [listing()]
+    _, problems = check(pd.DataFrame(rows), LIMITS)
+    assert any("формат" in p for p in problems)

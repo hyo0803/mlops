@@ -15,7 +15,7 @@ class ModelBundle:
     version: str
 
 
-def load_model(model_path, model_name=None, alias="champion", tracking_uri=None):
+def load_model(model_path=None, model_name=None, alias="champion", tracking_uri=None):
     if model_name:
         import mlflow
         from mlflow import MlflowClient

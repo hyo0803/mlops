@@ -42,6 +42,10 @@ stages:
       hash: md5
       md5: e44706f716d70fcbe3006f113df33c66
       size: 1797
+    - path: reports/cian_batch.json
+      hash: md5
+      md5: d6a92d6daa5390ec4de60a25d0945f5a
+      size: 134
     outs:
     - path: data/processed/listings.csv
       hash: md5
@@ -60,8 +64,8 @@ stages:
       size: 6167
     - path: estate/ml/train.py
       hash: md5
-      md5: bd7544ff5cc084075eed69c8cbd7786f
-      size: 10134
+      md5: 0b28869735f0e3e52a3ca6a6f4b8c7a0
+      size: 11699
     params:
       params.yaml:
         train:
@@ -79,12 +83,12 @@ stages:
     outs:
     - path: artifact/model.joblib
       hash: md5
-      md5: 463b230db4633fa2744c3aefebf2a95f
-      size: 7802303
+      md5: 66ef1988e9414006d7fbe3da4b12e14a
+      size: 7802298
     - path: metrics.json
       hash: md5
-      md5: 1168017d61408148389954f05681318d
-      size: 588
+      md5: 4d991cc3901f485b2daff167e96b1a1f
+      size: 674
   cian:
     cmd: python -m estate.data.cian --src data/raw/cian --out 
       data/interim/cian.csv
@@ -141,3 +145,28 @@ stages:
       hash: md5
       md5: f334f615956d19a357e69f892eac0448
       size: 3735552
+  validate:
+    cmd: python -m estate.data.validate_batch --src data/interim/cian.csv 
+      --report reports/cian_batch.json
+    deps:
+    - path: data/interim/cian.csv
+      hash: md5
+      md5: dd49088c4b3d0e43db67ddb45d410fcc
+      size: 36804
+    - path: estate/data/validate_batch.py
+      hash: md5
+      md5: ff0bc87fa4c91b5bcebfc21a1d35f45c
+      size: 2632
+    params:
+      params.yaml:
+        validate:
+          min_geocoded_share: 0.7
+          min_valid_share: 0.6
+          median_price_range:
+          - 5000000
+          - 200000000
+    outs:
+    - path: reports/cian_batch.json
+      hash: md5
+      md5: d6a92d6daa5390ec4de60a25d0945f5a
+      size: 134

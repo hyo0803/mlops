@@ -14,3 +14,5 @@ prometheus_client
 haystack-ai
 ollama-haystack
 sqlite-vec
+mlflow-skinny==3.18.0
+skops

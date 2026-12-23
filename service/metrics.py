@@ -21,12 +21,13 @@ TRACKED = {"/api/numbers": "predict", "/api/numbers/batch": "batch", "/api/chat"
 class DriftCollector:
     def __init__(self, storage, reference):
         self.storage = storage
-        self.reference = reference
+        self.reference = reference  # функция: эталон текущей модели (меняется при reload)
 
     def collect(self):
         gauge = GaugeMetricFamily("estate_feature_psi", "PSI признака относительно train", labels=["feature"])
-        if self.reference:
-            for row in monitoring.drift(self.storage.recent(limit=1000), self.reference):
+        reference = self.reference()
+        if reference:
+            for row in monitoring.drift(self.storage.recent(limit=1000), reference):
                 if row["psi"] is not None:
                     gauge.add_metric([row["feature"]], row["psi"])
         yield gauge

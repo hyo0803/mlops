@@ -10,3 +10,8 @@ train:
     max_depth: 14
     min_samples_leaf: 20
     max_features: 0.5
+
+validate:
+  min_geocoded_share: 0.7     # доля адресов, для которых нашлись координаты
+  min_valid_share: 0.6        # доля строк, прошедших проверку признаков
+  median_price_range: [5_000_000, 200_000_000]

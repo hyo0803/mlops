@@ -31,6 +31,6 @@
 dvc pull
 dvc repro train              # обучение + регистрация в MLflow
 dvc metrics show
-mlflow ui --backend-store-uri sqlite:///mlflow.db   # http://127.0.0.1:5000
+mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001   # http://127.0.0.1:5001 (5000 на macOS занят AirPlay)
 dvc exp run -S train.rf.max_depth=10                # эксперимент с другим параметром
 ```

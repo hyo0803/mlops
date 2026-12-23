@@ -5,6 +5,9 @@ services:
       APP_TOKEN: ${APP_TOKEN:?задайте APP_TOKEN в .env}
       ORIGIN: http://localhost:8000
       MODEL_PATH: artifact/model.joblib
+      # Модель — champion из MLflow; если реестр недоступен, локальный artifact/model.joblib
+      MLFLOW_MODEL_NAME: estate-rf
+      MLFLOW_TRACKING_URI: http://mlflow:5000
       DATABASE_URL: postgresql+psycopg://estate:${POSTGRES_PASSWORD:-estate}@db:5432/estate
       # RAG-чат: Ollama запущена на компьютере, индекс и объявления — из DVC
       OLLAMA_URL: http://host.docker.internal:11434
@@ -22,6 +25,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      mlflow:
+        condition: service_started
 
   db:
     image: postgres:16
@@ -36,6 +41,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  mlflow:
+    build:
+      context: monitoring
+      dockerfile: mlflow.Dockerfile
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - "127.0.0.1:5001:5000"
 
   prometheus:
     image: prom/prometheus:v3.5.0
@@ -62,6 +76,7 @@ services:
       - prometheus
 
 volumes:
+  mlflow-data:
   postgres-data:
   prometheus-data:
   grafana-data:
