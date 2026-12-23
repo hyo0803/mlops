@@ -19,11 +19,23 @@ stages:
       - data/interim/geocode_cache.csv:
           persist: true
 
+  validate:
+    cmd: python -m estate.data.validate_batch --src data/interim/cian.csv --report reports/cian_batch.json
+    deps:
+      - data/interim/cian.csv
+      - estate/data/validate_batch.py
+    params:
+      - validate
+    metrics:
+      - reports/cian_batch.json:
+          cache: false
+
   build:
     cmd: python -m estate.data.build data/interim/kaggle.csv data/interim/cian.csv --out data/processed/listings.csv
     deps:
       - data/interim/kaggle.csv
       - data/interim/cian.csv
+      - reports/cian_batch.json
       - estate/data/build.py
       - estate/data/schema.py
     outs:

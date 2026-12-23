@@ -42,7 +42,7 @@ dvc pull
 ```
 
 4. Запустить сервис.
-   Локально: `python -m service.app` → http://127.0.0.1:5000
+   Локально: `python -m service.app` → http://127.0.0.1:5050
 
    В Docker (сервис + PostgreSQL + Prometheus + Grafana):
 ```bash
@@ -51,6 +51,7 @@ docker compose up --build
    - сервис: http://127.0.0.1:8000, журнал запросов: http://127.0.0.1:8000/dashboard
    - Grafana: http://127.0.0.1:3000 (admin / admin)
    - Prometheus: http://127.0.0.1:9090
+   - MLflow: http://127.0.0.1:5001 (сервис берёт из него модель `estate-rf@champion`)
 
 5. Для RAG-чата нужна [Ollama](https://ollama.com) с моделями:
 ```bash
@@ -60,7 +61,7 @@ ollama pull qwen2.5:3b
 
 Запрос к API без формы:
 ```bash
-curl -X POST http://127.0.0.1:5000/api/numbers \
+curl -X POST http://127.0.0.1:5050/api/numbers \
   -H "Authorization: Bearer $(grep APP_TOKEN .env | cut -d= -f2)" \
   -H "Content-Type: application/json" \
   -d '{"date":"2026-12-01","geo_lat":55.75,"geo_lon":37.6,"building_type":2,"object_type":1,
@@ -75,6 +76,7 @@ curl -X POST http://127.0.0.1:5000/api/numbers \
 | MLflow | `sem3-mlflow` | [docs/sem3-mlflow.md](docs/sem3-mlflow.md) |
 | Мониторинг, CI/CD | `sem4-monitoring-ci` | [docs/sem4-monitoring-ci.md](docs/sem4-monitoring-ci.md) |
 | RAG-чат | `sem5-rag` | [docs/sem5-rag.md](docs/sem5-rag.md) |
+| Автообновление модели | `auto-retrain` | [docs/auto-retrain.md](docs/auto-retrain.md) |
 
 ## Содержание курса
 

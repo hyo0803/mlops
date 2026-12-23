@@ -97,3 +97,36 @@ def test_prometheus_metrics(client, flat):
     assert "estate_request_latency_seconds_bucket" in text
     assert "estate_predicted_price_rub_count 35.0" in text
     assert 'estate_feature_psi{feature="area"}' in text
+
+
+def test_reload_swaps_model(storage, flat, monkeypatch):
+    import numpy as np
+
+    from service import app as app_module
+    from service.model import ModelBundle
+    from tests.conftest import FixedPipeline, make_app
+
+    class Cheaper:
+        def predict(self, frame):
+            return np.full(len(frame), np.log1p(9_000_000))
+
+    client = make_app(storage, FixedPipeline()).test_client()
+    monkeypatch.setattr(app_module, "load_model", lambda *a, **k: ModelBundle(Cheaper(), {}, "v-new"))
+    assert client.post("/admin/reload").status_code == 401
+    resp = client.post("/admin/reload", headers=AUTH)
+    assert resp.json["data"] == {"before": "test-v1", "after": "v-new"}
+    assert client.post("/api/numbers", json=flat, headers=AUTH).json["data"] == 9_000_000
+
+
+def test_reload_failure_keeps_old_model(storage, flat, monkeypatch):
+    from service import app as app_module
+    from tests.conftest import FixedPipeline, make_app
+
+    client = make_app(storage, FixedPipeline()).test_client()
+
+    def boom(*a, **k):
+        raise FileNotFoundError("нет модели")
+
+    monkeypatch.setattr(app_module, "load_model", boom)
+    assert client.post("/admin/reload", headers=AUTH).status_code == 500
+    assert client.post("/api/numbers", json=flat, headers=AUTH).json["data"] == 15_000_000

@@ -46,7 +46,7 @@ docker compose up --build
 - сервис: http://127.0.0.1:8000 (журнал — `/dashboard`)
 - Grafana: http://127.0.0.1:3000 (admin / пароль из `GRAFANA_PASSWORD`, по умолчанию admin)
 - Prometheus: http://127.0.0.1:9090
-Локально без Docker: `python -m service.app` → http://127.0.0.1:5000.
+Локально без Docker: `python -m service.app` → http://127.0.0.1:5050.
 
 ## Что нашла при проверке прогнозов
 Квартира в ЦАО получалась дешевле, чем в ЮАО. Причина в данных: ~12 тыс. объявлений Kaggle

@@ -1,6 +1,6 @@
 """Flask-сервис оценки цены квартиры.
 
-    python -m service.app            # локально, http://127.0.0.1:5000
+    python -m service.app            # локально, http://127.0.0.1:5050
     docker compose up --build        # сервис + PostgreSQL, http://127.0.0.1:8000
 """
 import logging
@@ -34,9 +34,16 @@ DEFAULTS = {
     "MLFLOW_MODEL_ALIAS": "champion",
     "MLFLOW_TRACKING_URI": None,
     "DATABASE_URL": "sqlite:///service/predictions.db",
-    "ORIGIN": "http://localhost:5000",
+    "ORIGIN": "http://localhost:5050",
     "LISTINGS_CSV": "data/interim/cian.csv",
 }
+
+
+class ModelState:
+    """Текущая модель; заменяется целиком при /admin/reload (атомарно для потоков)."""
+
+    def __init__(self, bundle):
+        self.bundle = bundle
 
 
 def validation_message(exc):
@@ -66,17 +73,25 @@ def create_app(config=None, model_bundle=None, storage=None):
     def auth_error(status):
         return jsonify({"status": "error", "data": "нужен заголовок Authorization: Bearer <token>"}), status
 
-    bundle = model_bundle or load_model(
-        app.config["MODEL_PATH"], app.config["MLFLOW_MODEL_NAME"],
-        app.config["MLFLOW_MODEL_ALIAS"], app.config["MLFLOW_TRACKING_URI"],
-    )
+    def fresh_model():
+        """Champion из MLflow, а если реестр недоступен — локальный artifact/model.joblib."""
+        name = app.config["MLFLOW_MODEL_NAME"]
+        if name:
+            try:
+                return load_model(None, name, app.config["MLFLOW_MODEL_ALIAS"],
+                                  app.config["MLFLOW_TRACKING_URI"])
+            except Exception as exc:  # noqa: BLE001
+                app.logger.warning("MLflow недоступен (%s), беру локальную модель", exc)
+        return load_model(app.config["MODEL_PATH"])
+
+    state = ModelState(model_bundle or fresh_model())
     store = storage or Storage(app.config["DATABASE_URL"])
-    app.logger.info("model %s loaded", bundle.version)
-    price_metric = init_metrics(app, store, bundle.metadata.get("reference"))
+    app.logger.info("model %s loaded", state.bundle.version)
+    price_metric = init_metrics(app, store, lambda: state.bundle.metadata.get("reference"))
 
     def predict_prices(rows):
         frame = pd.DataFrame(rows).reindex(columns=FEATURES)
-        return np.expm1(bundle.pipeline.predict(frame)).astype(float)
+        return np.expm1(state.bundle.pipeline.predict(frame)).astype(float)
 
     listings = chat.load_listings(app.config["LISTINGS_CSV"])
     app.logger.info("chat: %d объявлений Циана с координатами", len(listings))
@@ -106,13 +121,13 @@ def create_app(config=None, model_bundle=None, storage=None):
 
     @app.get("/health")
     def health():
-        return {"status": "ok", "model_version": bundle.version}
+        return {"status": "ok", "model_version": state.bundle.version}
 
     @app.get("/ready")
     def ready():
-        if not callable(getattr(bundle.pipeline, "predict", None)):
+        if not callable(getattr(state.bundle.pipeline, "predict", None)):
             return {"status": "error", "data": "модель не загружена"}, 503
-        return {"status": "ready", "model_version": bundle.version}
+        return {"status": "ready", "model_version": state.bundle.version}
 
     @app.post("/api/numbers")
     @auth.login_required
@@ -123,7 +138,7 @@ def create_app(config=None, model_bundle=None, storage=None):
             features = Features.model_validate(body).model_dump(mode="json")
         except ValidationError as exc:
             msg = validation_message(exc)
-            store.save(request_id, "predict", bundle.version, 400,
+            store.save(request_id, "predict", state.bundle.version, 400,
                        features=body if isinstance(body, dict) else None, error=msg)
             return jsonify({"status": "error", "data": msg, "request_id": request_id}), 400
 
@@ -133,13 +148,13 @@ def create_app(config=None, model_bundle=None, storage=None):
         except Exception as exc:
             latency = (time.perf_counter() - started) * 1000
             app.logger.exception("prediction failed %s", request_id)
-            store.save(request_id, "predict", bundle.version, 500, latency, features, error=str(exc))
+            store.save(request_id, "predict", state.bundle.version, 500, latency, features, error=str(exc))
             return jsonify({"status": "error", "data": "ошибка модели", "request_id": request_id}), 500
 
         latency = round((time.perf_counter() - started) * 1000, 2)
-        store.save(request_id, "predict", bundle.version, 200, latency, features, price)
+        store.save(request_id, "predict", state.bundle.version, 200, latency, features, price)
         price_metric.observe(price)
-        return jsonify({"status": "success", "data": round(price), "model_version": bundle.version,
+        return jsonify({"status": "success", "data": round(price), "model_version": state.bundle.version,
                         "request_id": request_id, "latency_ms": latency})
 
     @app.post("/api/numbers/batch")
@@ -150,7 +165,7 @@ def create_app(config=None, model_bundle=None, storage=None):
             batch = BatchRequest.model_validate(request.get_json(silent=True))
         except ValidationError as exc:
             msg = validation_message(exc)
-            store.save(request_id, "batch", bundle.version, 400, error=msg)
+            store.save(request_id, "batch", state.bundle.version, 400, error=msg)
             return jsonify({"status": "error", "data": msg, "request_id": request_id}), 400
 
         rows = [r.model_dump(mode="json") for r in batch.rows]
@@ -159,14 +174,29 @@ def create_app(config=None, model_bundle=None, storage=None):
             prices = predict_prices(rows)
         except Exception as exc:
             app.logger.exception("batch prediction failed %s", request_id)
-            store.save(request_id, "batch", bundle.version, 500, error=str(exc))
+            store.save(request_id, "batch", state.bundle.version, 500, error=str(exc))
             return jsonify({"status": "error", "data": "ошибка модели", "request_id": request_id}), 500
         latency = round((time.perf_counter() - started) * 1000, 2)
-        store.save(request_id, "batch", bundle.version, 200, latency, price=float(prices.mean()))
+        store.save(request_id, "batch", state.bundle.version, 200, latency, price=float(prices.mean()))
         for p in prices:
             price_metric.observe(p)
         return jsonify({"status": "success", "data": [round(p) for p in prices],
-                        "model_version": bundle.version, "request_id": request_id, "latency_ms": latency})
+                        "model_version": state.bundle.version, "request_id": request_id,
+                        "latency_ms": latency})
+
+    @app.post("/admin/reload")
+    @auth.login_required
+    def reload_model():
+        """Перечитать модель (вызывает estate.update после смены champion)."""
+        old = state.bundle.version
+        try:
+            state.bundle = fresh_model()
+        except Exception as exc:  # noqa: BLE001
+            app.logger.exception("reload failed")
+            return jsonify({"status": "error", "data": f"модель не перезагружена: {exc}",
+                            "model_version": old}), 500
+        app.logger.info("model reloaded: %s -> %s", old, state.bundle.version)
+        return jsonify({"status": "success", "data": {"before": old, "after": state.bundle.version}})
 
     @app.get("/dashboard")
     def dashboard():
@@ -174,9 +204,9 @@ def create_app(config=None, model_bundle=None, storage=None):
         return render_template(
             "dash.html",
             stats=monitoring.summary(records),
-            drift=monitoring.drift(records, bundle.metadata.get("reference")),
+            drift=monitoring.drift(records, state.bundle.metadata.get("reference")),
             records=records[:50],
-            model_version=bundle.version,
+            model_version=state.bundle.version,
             psi_warn=monitoring.PSI_WARN,
             psi_alert=monitoring.PSI_ALERT,
         )
@@ -185,4 +215,4 @@ def create_app(config=None, model_bundle=None, storage=None):
 
 
 if __name__ == "__main__":
-    create_app().run(host="127.0.0.1", port=5000)
+    create_app().run(host="127.0.0.1", port=5050)
