@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from estate.data.schema import FEATURES
 from service import monitoring
 from service.contracts import BatchRequest, Features
+from service.metrics import init_metrics
 from service.model import load_model
 from service.storage import Storage
 
@@ -70,6 +71,7 @@ def create_app(config=None, model_bundle=None, storage=None):
     )
     store = storage or Storage(app.config["DATABASE_URL"])
     app.logger.info("model %s loaded", bundle.version)
+    price_metric = init_metrics(app, store, bundle.metadata.get("reference"))
 
     def predict_prices(rows):
         frame = pd.DataFrame(rows).reindex(columns=FEATURES)
@@ -113,6 +115,7 @@ def create_app(config=None, model_bundle=None, storage=None):
 
         latency = round((time.perf_counter() - started) * 1000, 2)
         store.save(request_id, "predict", bundle.version, 200, latency, features, price)
+        price_metric.observe(price)
         return jsonify({"status": "success", "data": round(price), "model_version": bundle.version,
                         "request_id": request_id, "latency_ms": latency})
 
@@ -137,6 +140,8 @@ def create_app(config=None, model_bundle=None, storage=None):
             return jsonify({"status": "error", "data": "ошибка модели", "request_id": request_id}), 500
         latency = round((time.perf_counter() - started) * 1000, 2)
         store.save(request_id, "batch", bundle.version, 200, latency, price=float(prices.mean()))
+        for p in prices:
+            price_metric.observe(p)
         return jsonify({"status": "success", "data": [round(p) for p in prices],
                         "model_version": bundle.version, "request_id": request_id, "latency_ms": latency})
 

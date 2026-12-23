@@ -85,3 +85,15 @@ def test_default_token_is_rejected(storage):
     bundle = ModelBundle(FixedPipeline(), {}, "v")
     with pytest.raises(RuntimeError):
         create_app(config={"APP_TOKEN": "change_me"}, model_bundle=bundle, storage=storage)
+
+
+def test_prometheus_metrics(client, flat):
+    for _ in range(35):
+        client.post("/api/numbers", json=flat, headers=AUTH)
+    client.post("/api/numbers", json={**flat, "level": 99}, headers=AUTH)
+    text = client.get("/metrics").get_data(as_text=True)
+    assert 'estate_http_requests_total{endpoint="predict",status="200"} 35.0' in text
+    assert 'estate_http_requests_total{endpoint="predict",status="400"} 1.0' in text
+    assert "estate_request_latency_seconds_bucket" in text
+    assert "estate_predicted_price_rub_count 35.0" in text
+    assert 'estate_feature_psi{feature="area"}' in text
