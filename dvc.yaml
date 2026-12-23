@@ -1,0 +1,19 @@
+stages:
+  kaggle:
+    cmd: python -m estate.data.kaggle --src data/raw/kaggle/all_v2.csv --out data/interim/kaggle.csv
+    deps:
+      - data/raw/kaggle
+      - estate/data/kaggle.py
+      - estate/data/schema.py
+    outs:
+      - data/interim/kaggle.csv
+
+  build:
+    cmd: python -m estate.data.build data/interim/kaggle.csv --out data/processed/listings.csv
+    deps:
+      - data/interim/kaggle.csv
+      - estate/data/build.py
+      - estate/data/schema.py
+    outs:
+      - data/processed/listings.csv
+

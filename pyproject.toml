@@ -5,3 +5,6 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "B"]  # Ошибки синтаксиса, неиспользуемые импорты/переменные, баг-паттерны
 ignore = ["E402"]              # Разрешаем импорты не в самом верху файла (для dotenv)
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
