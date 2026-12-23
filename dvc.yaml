@@ -8,10 +8,22 @@ stages:
     outs:
       - data/interim/kaggle.csv
 
+  cian:
+    cmd: python -m estate.data.cian --src data/raw/cian --out data/interim/cian.csv
+    deps:
+      - data/raw/cian
+      - estate/data/cian.py
+      - estate/data/geocode.py
+    outs:
+      - data/interim/cian.csv
+      - data/interim/geocode_cache.csv:
+          persist: true
+
   build:
-    cmd: python -m estate.data.build data/interim/kaggle.csv --out data/processed/listings.csv
+    cmd: python -m estate.data.build data/interim/kaggle.csv data/interim/cian.csv --out data/processed/listings.csv
     deps:
       - data/interim/kaggle.csv
+      - data/interim/cian.csv
       - estate/data/build.py
       - estate/data/schema.py
     outs:
@@ -31,3 +43,15 @@ stages:
     metrics:
       - metrics.json:
           cache: false
+
+  rag_index:
+    cmd: python -m estate.data.rag_index --src data/raw/cian --db features/listings.db
+    deps:
+      - data/raw/cian
+      - estate/data/cian.py
+      - estate/data/rag_index.py
+      - extract_descriptions.py
+      - service/vector_store.py
+    outs:
+      - features/listings.db:
+          persist: true

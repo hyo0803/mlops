@@ -6,6 +6,7 @@ Nominatim разрешает не больше 1 запроса в секунд�
 import csv
 import json
 import os
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -13,6 +14,21 @@ import urllib.request
 URL = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "mlops-course-estate/0.1"
 PAUSE_SEC = 1.1
+
+
+def variants(address):
+    """Полный адрес, затем упрощённые: без скобок, затем город + улица + дом.
+
+    У новостроек адреса вида «Москва, Новые Ватутинки жилрайон, Заречный мкр, ш. Калужское
+    (12 км до МКАД), ...» — Nominatim их целиком не находит.
+    """
+    out = [address]
+    clean = re.sub(r"\s*\([^)]*\)", "", address).strip()
+    parts = [p.strip() for p in clean.split(",") if p.strip()]
+    for v in (clean, ", ".join(parts[:1] + parts[-2:]) if len(parts) > 3 else None):
+        if v and v not in out:
+            out.append(v)
+    return out
 
 
 class Geocoder:
@@ -31,8 +47,13 @@ class Geocoder:
         if not address:
             return None, None
         if address not in self.cache:
-            self.cache[address] = self.fetch(address)
-            self._append(address, *self.cache[address])
+            found = (None, None)
+            for variant in variants(address):
+                found = self.fetch(variant)
+                if found[0] is not None:
+                    break
+            self.cache[address] = found
+            self._append(address, *found)
         return self.cache[address]
 
     def _append(self, address, lat, lon):

@@ -6,6 +6,17 @@ services:
       ORIGIN: http://localhost:8000
       MODEL_PATH: artifact/model.joblib
       DATABASE_URL: postgresql+psycopg://estate:${POSTGRES_PASSWORD:-estate}@db:5432/estate
+      # RAG-чат: Ollama запущена на компьютере, индекс и объявления — из DVC
+      OLLAMA_URL: http://host.docker.internal:11434
+      OLLAMA_EMBED_MODEL: ${OLLAMA_EMBED_MODEL:-nomic-embed-text}
+      OLLAMA_LLM_MODEL: ${OLLAMA_LLM_MODEL:-qwen2.5:3b}
+      LISTINGS_DB_PATH: /data/listings.db
+      LISTINGS_CSV: /data/cian.csv
+    volumes:
+      - ./features/listings.db:/data/listings.db:ro
+      - ./data/interim/cian.csv:/data/cian.csv:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

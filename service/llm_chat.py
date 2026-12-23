@@ -42,7 +42,7 @@ PROMPT_TEMPLATE = [
         "Указывай адрес, площадь, комнаты, этаж и цену найденных вариантов."
     ),
     ChatMessage.from_user(
-        "Контекст (объявления domclick):\n"
+        "Контекст (объявления о продаже квартир):\n"
         "{% for document in documents %}"
         "---\n{{ document.content }}\n"
         "{% endfor %}"

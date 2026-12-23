@@ -16,7 +16,8 @@ mlflow
 ruff
 haystack-ai
 ollama-haystack
-sqlite-vecpydantic>=2,<3
+sqlite-vec
+pydantic>=2,<3
 sqlalchemy>=2
 psycopg[binary]>=3.2
 pyyaml
