@@ -2,102 +2,80 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <title>Логи предсказаний модели (SQLite)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="refresh" content="30">
+  <title>Мониторинг сервиса</title>
   <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; margin: 24px; background: #f6f8fa; color: #24292f; }
-    .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    .cards { display: flex; gap: 16px; margin-bottom: 20px; }
-    .card { background: #fff; padding: 14px 20px; border-radius: 8px; border: 1px solid #d0d7de; min-width: 160px; }
-    .card .label { font-size: 12px; color: #57606a; }
-    .card .val { font-size: 22px; font-weight: 600; margin-top: 4px; }
-    table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 8px; overflow: hidden; border: 1px solid #d0d7de; font-size: 13px; }
-    th, td { padding: 10px 12px; border-bottom: 1px solid #d0d7de; text-align: left; vertical-align: top; }
-    th { background: #f0f3f6; font-weight: 600; }
-    .badge-ok { background: #dafbe1; color: #116329; padding: 2px 8px; border-radius: 12px; font-weight: 500; }
-    .badge-err { background: #ffebe9; color: #82071e; padding: 2px 8px; border-radius: 12px; font-weight: 500; }
-    .price { font-weight: 700; font-size: 14px; color: #0969da; white-space: nowrap; }
-    code { background: #f6f8fa; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
-    .btn { background: #0969da; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 13px; }
+    :root { --bg:#f6f7f9; --card:#fff; --text:#1d2430; --muted:#667085; --line:#d9dee7; --ok:#137a3a; --warn:#b54708; --err:#b42318; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family: -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--text); }
+    main { max-width: 1040px; margin: 28px auto; padding: 0 16px; }
+    h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 17px; margin: 28px 0 10px; }
+    .sub { color: var(--muted); font-size: 14px; }
+    .tiles { display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 16px; }
+    .tile { background: var(--card); border:1px solid var(--line); border-radius: 12px; padding: 14px; }
+    .tile .v { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .tile .k { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .scroll { overflow-x: auto; background: var(--card); border:1px solid var(--line); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ok { color: var(--ok); } .warn { color: var(--warn); } .err { color: var(--err); }
+    a { color: #2457d6; }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h2 style="margin:0;">Дашборд логов модели</h2>
-      <div style="color:#57606a; font-size:13px;">БД: <code>{{ db_path }}</code> | Активная модель: <b>{{ active_model }}</b></div>
-    </div>
-    <div>
-      <a href="/dashboard" class="btn">Обновить</a>
-      <a href="/" class="btn" style="background:#57606a;">На главную</a>
-    </div>
+<main>
+  <h1>Мониторинг сервиса</h1>
+  <div class="sub">Модель {{ model_version }} · последние {{ stats.total }} запросов · обновляется каждые 30 с · <a href="/">к форме</a></div>
+
+  <div class="tiles">
+    <div class="tile"><div class="v">{{ stats.total }}</div><div class="k">запросов</div></div>
+    <div class="tile"><div class="v">{{ "%.1f"|format(stats.latency_p95) if stats.latency_p95 is not none else "—" }} мс</div><div class="k">latency p95 (p50 {{ "%.1f"|format(stats.latency_p50) if stats.latency_p50 is not none else "—" }})</div></div>
+    <div class="tile"><div class="v {{ 'err' if stats.error_rate_5xx > 0.01 else '' }}">{{ "%.1f"|format(stats.error_rate_5xx * 100) }}%</div><div class="k">ошибки 5xx ({{ stats.errors_5xx }})</div></div>
+    <div class="tile"><div class="v">{{ stats.errors_4xx }}</div><div class="k">невалидных запросов (4xx)</div></div>
+    <div class="tile"><div class="v">{{ "{:,.0f}".format(stats.avg_price).replace(",", " ") if stats.avg_price else "—" }}</div><div class="k">средний прогноз, ₽</div></div>
   </div>
 
-  <div class="cards">
-    <div class="card">
-      <div class="label">Всего запросов в БД</div>
-      <div class="val">{{ stats.total }}</div>
-    </div>
-    <div class="card">
-      <div class="label">Успешных предсказаний</div>
-      <div class="val" style="color:#116329;">{{ stats.ok_count }}</div>
-    </div>
-    <div class="card">
-      <div class="label">Средняя предсказанная цена</div>
-      <div class="val">{{ "{:,.0f}".format(stats.avg_price).replace(",", " ") }} ₽</div>
-    </div>
-  </div>
-
-  <table>
-    <thead>
+  <h2>Дрейф входных данных</h2>
+  <div class="sub">PSI между запросами и обучающей выборкой: &lt; {{ psi_warn }} — норма, &ge; {{ psi_alert }} — дрейф.</div>
+  <div class="scroll" style="margin-top:10px">
+    <table>
+      <tr><th>Признак</th><th>Среднее в train</th><th>Среднее в запросах</th><th>Запросов</th><th>PSI</th><th>Статус</th></tr>
+      {% for d in drift %}
       <tr>
-        <th>#</th>
-        <th>Время</th>
-        <th>Модель</th>
-        <th>Статус</th>
-        <th>Вход (сырой запрос)</th>
-        <th>Фичи на входе модели</th>
-        <th>Выход модели</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for r in records %}
-      <tr>
-        <td style="color:#57606a;">{{ r.id }}</td>
-        <td style="white-space:nowrap;">{{ r.timestamp }}</td>
-        <td><code>{{ r.model }}</code></td>
-        <td>
-          {% if r.status == "success" %}
-            <span class="badge-ok">OK</span>
-          {% else %}
-            <span class="badge-err">ERROR</span>
-          {% endif %}
-        </td>
-        <td><code>{{ r.raw_input }}</code></td>
-        <td>
-          {% if r.features %}
-            {% for k, v in r.features.items() %}
-              <div><b>{{ k }}:</b> {{ v }}</div>
-            {% endfor %}
-          {% else %}
-            —
-          {% endif %}
-        </td>
-        <td>
-          {% if r.prediction is not none %}
-            <span class="price">{{ "{:,.0f}".format(r.prediction).replace(",", " ") }} ₽</span>
-          {% else %}
-            <span style="color:#82071e;">{{ r.error }}</span>
-          {% endif %}
-        </td>
-      </tr>
-      {% else %}
-      <tr>
-        <td colspan="7" style="text-align:center; padding:24px; color:#57606a;">
-          Логов пока нет. Отправьте хотя бы один запрос на <code>/api/numbers</code>.
-        </td>
+        <td>{{ d.feature }}</td>
+        <td class="num">{{ "%.1f"|format(d.train_mean) }}</td>
+        <td class="num">{{ "%.1f"|format(d.requests_mean) if d.requests_mean is not none else "—" }}</td>
+        <td class="num">{{ d.n }}</td>
+        <td class="num">{{ "%.3f"|format(d.psi) if d.psi is not none else "—" }}</td>
+        <td class="{{ {'норма':'ok','внимание':'warn','дрейф':'err'}.get(d.status, '') }}">{{ d.status }}</td>
       </tr>
       {% endfor %}
-    </tbody>
-  </table>
+    </table>
+  </div>
+
+  <h2>Последние запросы</h2>
+  <div class="scroll">
+    <table>
+      <tr><th>Время (UTC)</th><th>Endpoint</th><th>Статус</th><th>Latency, мс</th><th>Прогноз, ₽</th><th>Площадь</th><th>Комнат</th><th>Ошибка</th></tr>
+      {% for r in records %}
+      <tr>
+        <td>{{ r.ts.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+        <td>{{ r.endpoint }}</td>
+        <td class="{{ 'ok' if r.status_code == 200 else ('err' if r.status_code >= 500 else 'warn') }}">{{ r.status_code }}</td>
+        <td class="num">{{ "%.1f"|format(r.latency_ms) if r.latency_ms is not none else "—" }}</td>
+        <td class="num">{{ "{:,.0f}".format(r.price).replace(",", " ") if r.price else "—" }}</td>
+        <td class="num">{{ r.features.area if r.features and r.features.area is defined else "—" }}</td>
+        <td class="num">{{ r.features.rooms if r.features and r.features.rooms is defined else "—" }}</td>
+        <td>{{ (r.error or "")[:60] }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="8" class="sub">Запросов пока нет</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</main>
 </body>
 </html>

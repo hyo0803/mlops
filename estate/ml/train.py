@@ -81,6 +81,25 @@ def fit_predict(pipe, X_train, y_train, X_eval):
     return np.expm1(pipe.predict(X_eval))
 
 
+# Признаки, по которым сервис следит за дрейфом входных данных
+DRIFT_FEATURES = ["area", "rooms", "level", "levels", "kitchen_area"]
+
+
+def reference_stats(X_train):
+    """Эталон для мониторинга дрейфа: границы децилей и доли train по ним."""
+    ref = {}
+    for col in DRIFT_FEATURES:
+        values = X_train[col].dropna().to_numpy(float)
+        edges = np.unique(np.quantile(values, np.linspace(0, 1, 11)))
+        counts, _ = np.histogram(np.clip(values, edges[0], edges[-1]), bins=edges)
+        ref[col] = {
+            "edges": edges.tolist(),
+            "share": (counts / counts.sum()).tolist(),
+            "mean": float(values.mean()),
+        }
+    return ref
+
+
 def git_commit():
     try:
         return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -182,6 +201,7 @@ def train(params):
         "params": params,
         "git_commit": git_commit(),
         "data_md5": dvc_data_md5(params["data"]),
+        "reference": reference_stats(X_train),
         "sklearn_version": sklearn.__version__,
     }
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)

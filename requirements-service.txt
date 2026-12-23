@@ -1,0 +1,13 @@
+flask
+flask-cors
+flask_httpauth
+python-dotenv
+numpy
+pandas
+scikit-learn==1.6.1
+joblib
+pydantic>=2,<3
+sqlalchemy>=2
+psycopg[binary]>=3.2
+gunicorn
+prometheus_client
