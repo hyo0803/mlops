@@ -46,12 +46,49 @@ API endpoint доступен  по ссылке `http://127.0.0.1:5000/api/numb
 Чтобы добавить новую модель, объявите функцию `def my_model(X): ...` в `service/predict.py`
 и зарегистрируйте её в словаре `MODELS` — после этого её можно выбрать через `-m` / `MODEL_NAME`.
 
+## Сбор данных
+Для сбора данных используем [Instant data scraper](https://chromewebstore.google.com/detail/instant-data-scraper/ofaokhiedipichpaobibbnahnkdoiiah?pli=1)
+
+
 ### Признаки
 Используемые данные включают следующие характеристики:
 * Площадь жилья
 * Количество комнат
 * Этаж квартиры
 * Этажей в доме
+
+### RAG-чат по описаниям объявлений (Ollama + Haystack + sqlite-vec)
+Сервис умеет подбирать квартиры по текстовому описанию с помощью локальной LLM.
+
+1. Установите Ollama, запустите сервер и загрузите модели:
+```bash
+ollama serve
+ollama pull nomic-embed-text  # модель эмбеддингов для векторизации описаний
+ollama pull qwen3.8:latest    # LLM для генерации ответов (или укажите свою)
+```
+2. Извлеките описания объявлений из `data/*.xlsx` и сразу посчитайте эмбеддинги:
+```bash
+python extract_descriptions.py
+# по умолчанию: описания и векторы — в features/listings.db,
+# лог — в logs/extract_descriptions.log
+```
+Скрипт сохраняет описания в таблицу `listing_descriptions` и записывает их векторы
+в индекс sqlite-vec (`listing_embeddings`) той же SQLite-базы. Повторный запуск
+векторизует только новые или изменённые описания, а при смене модели эмбеддингов
+индекс пересобирается автоматически.
+3. Запустите сервис и откройте `http://127.0.0.1:5500` — на странице появится окно чата
+   «Подбор квартиры по описанию». API: `POST /api/chat` с телом `{"question": "..."}`.
+
+Сервис не строит индекс при старте: на каждый запрос он считает эмбеддинг вопроса
+и ищет ближайшие объявления KNN-запросом в уже наполненной базе (логика —
+`service/vector_store.py` и `service/llm_chat.py`). Если индекс ещё не построен,
+чат вернёт подсказку запустить `extract_descriptions.py`.
+
+Настройки задаются в `.env` (`OLLAMA_URL`, `OLLAMA_EMBED_MODEL`, `OLLAMA_LLM_MODEL`,
+`LISTINGS_DB_PATH`, `RAG_TOP_K`); `extract_descriptions.py` дополнительно принимает
+`--embed-model`, `--ollama-url`, `--log-file` и `--verbose`. Логи пишутся в консоль и в файлы:
+`logs/extract_descriptions.log` (извлечение и индексация) и `service/flask.log` (запросы сервиса
+и RAG-поиск).
 
 
 ## Содержание курса
