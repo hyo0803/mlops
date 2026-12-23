@@ -102,16 +102,49 @@ def test_kaggle_drops_placeholder_coordinates():
     assert len(kaggle.convert(raw)) == 1
 
 
-def test_domclick_adapter_builds_common_format():
-    from estate.data import domclick
 
-    item = {"id": "42", "url": "u", "address": "Тверская ул., 1", "floor": 7, "total_floors": 17,
-            "rooms": 2, "area": 54.0, "price": 12_000_000, "object_type": 11}
-    df = domclick.convert([item], lambda address: (55.76, 37.61), "2026-12-20")
-    assert list(df.columns) == COLUMNS
-    row = df.iloc[0]
-    assert row["address"] == "Москва, Тверская ул., 1"
-    assert (row["geo_lat"], row["source"]) == (55.76, "domclick")
-    assert (row["building_type"], row["object_type"]) == (0, 11)
-    assert domclick.object_type_from_name("data/raw/domclick/novostroyki_1.xlsx") == 11
-    assert domclick.object_type_from_name("data/raw/domclick/vtorichka.xlsx") == 1
+def test_cian_parsers():
+    from estate.data import cian
+
+    assert cian.parse_rooms("2, Смежная") == 2
+    assert cian.parse_rooms("Оба варианта") is None
+    assert cian.parse_area("51.4/27.2/9.0") == (51.4, 9.0)
+    assert cian.parse_area("103.5/30.0") == (103.5, None)
+    assert cian.parse_house("7/9, Монолитно-кирпичный") == (7, 9, 2)
+    assert cian.parse_house("24/41") == (24, 41, 0)
+    assert cian.parse_price("46000000 руб., Свободная продажа") == 46_000_000
+    assert cian.parse_price("5050000 $, Свободная продажа") is None
+
+
+def test_cian_export_to_common_format():
+    from estate.data import cian
+
+    df = pd.DataFrame([{
+        "ID": "1", "Количество комнат": "2, Изолированная", "Тип": "Продажа квартиры в новостройке",
+        "Метро": "м. Сокол", "Адрес": "Москва, Ленинградский проспект, 1", "Площадь, м2": "54/30/10",
+        "Дом": "7/17, Монолитный", "Цена": "20000000 руб.", "Описание": "ремонт",
+        "Ссылка на объявление": "https://www.cian.ru/sale/flat/1", "source_file": "a.xlsx",
+        "collected": "2026-12-23",
+    }])
+    items = cian.parse(df)
+    assert items[0]["description"] == "ремонт"
+    out = cian.to_common(items, lambda address: (55.8, 37.5))
+    assert list(out.columns) == COLUMNS
+    row = out.iloc[0]
+    assert (row["object_type"], row["building_type"], row["kitchen_area"]) == (11, 2, 10.0)
+    assert (row["level"], row["levels"], row["price"], row["source"]) == (7, 17, 20_000_000, "cian")
+
+
+def test_geocoder_tries_simplified_address(tmp_path):
+    from estate.data.geocode import variants
+
+    long = "Москва, Новые Ватутинки жилрайон, Заречный мкр, ш. Калужское (12 км до МКАД), к6/5"
+    assert variants(long)[1] == "Москва, Новые Ватутинки жилрайон, Заречный мкр, ш. Калужское, к6/5"
+    asked = []
+
+    def fetch(address):
+        asked.append(address)
+        return (55.5, 37.3) if "(" not in address else (None, None)
+
+    assert Geocoder(str(tmp_path / "c.csv"), fetch=fetch)(long) == (55.5, 37.3)
+    assert len(asked) == 2

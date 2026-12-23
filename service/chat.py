@@ -1,7 +1,7 @@
 """RAG-чат + модель цены: найденные объявления сравниваются с оценкой модели.
 
 Поиск и генерацию ответа делает llm_chat (Haystack + Ollama). К каждому найденному
-объявлению Domclick добавляется прогноз модели по тем же признакам и разница
+объявлению Циана добавляется прогноз модели по тем же признакам и разница
 с ценой в объявлении — видно, какие квартиры дешевле рынка.
 """
 import os
@@ -23,7 +23,7 @@ class ChatUnavailable(RuntimeError):
 
 
 def load_listings(path):
-    """Объявления Domclick с координатами (стадия domclick в dvc.yaml)."""
+    """Объявления Циана с координатами (стадия cian в dvc.yaml)."""
     if not path or not os.path.exists(path):
         return {}
     df = pd.read_csv(path, dtype={"source_id": str}).dropna(subset=["geo_lat", "geo_lon"])

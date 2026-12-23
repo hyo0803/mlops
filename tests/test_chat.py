@@ -3,7 +3,7 @@ import pandas as pd
 from service import chat
 from tests.conftest import AUTH
 
-DOC = {"id": "42", "url": "https://domclick.ru/card/sale__flat__42", "address": "Москва, Тверская ул., 1",
+DOC = {"id": "42", "url": "https://www.cian.ru/sale/flat/42", "address": "Москва, Тверская ул., 1",
        "rooms": 2, "area": 54.0, "floor": 7, "total_floors": 17, "price": 12_000_000, "description": "ремонт"}
 
 
@@ -21,7 +21,7 @@ def test_estimates_compare_listing_price_with_model():
 
 
 def test_load_listings_skips_rows_without_coordinates(tmp_path):
-    path = tmp_path / "domclick.csv"
+    path = tmp_path / "cian.csv"
     pd.DataFrame([listing(), {**listing(), "source_id": "7", "geo_lat": None}]).to_csv(path, index=False)
     assert list(chat.load_listings(str(path))) == ["42"]
     assert chat.load_listings(str(tmp_path / "missing.csv")) == {}

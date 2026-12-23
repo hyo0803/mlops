@@ -76,7 +76,7 @@
   <div id="result"></div>
 
   <h2>Подбор по описанию объявлений</h2>
-  <p class="sub">Чат ищет похожие объявления Domclick и сравнивает их цену с оценкой модели.</p>
+  <p class="sub">Чат ищет похожие объявления Циана и сравнивает их цену с оценкой модели.</p>
   <form id="chat" class="chat">
     <input name="question" class="wide" maxlength="500" placeholder="двушка у метро с ремонтом до 20 млн" required>
     <button type="submit">Спросить</button>
@@ -157,7 +157,7 @@
           const pct = d.price_vs_model_pct;
           verdict = pct < 0 ? `<span class="cheap">дешевле оценки на ${-pct}%</span>`
                             : `<span class="dear">дороже оценки на ${pct}%</span>`;
-          verdict = `<br>оценка модели ${rub(d.model_price)} · ${verdict}`;
+          verdict = `<br>оценка модели (цены 2018–2021): ${rub(d.model_price)} · ${verdict}`;
         }
         return `<div class="doc"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.address || "объявление")}</a>
           <br>${esc(d.rooms)}-комн., ${esc(d.area)} м², ${esc(d.floor)}/${esc(d.total_floors)} эт. · ${d.price ? rub(d.price) : "цена не указана"}${verdict}</div>`;

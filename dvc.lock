@@ -23,9 +23,13 @@ stages:
       md5: 1c9a549d8be1694978252c63be36e857
       size: 30503342
   build:
-    cmd: python -m estate.data.build data/interim/kaggle.csv --out 
-      data/processed/listings.csv
+    cmd: python -m estate.data.build data/interim/kaggle.csv 
+      data/interim/cian.csv --out data/processed/listings.csv
     deps:
+    - path: data/interim/cian.csv
+      hash: md5
+      md5: dd49088c4b3d0e43db67ddb45d410fcc
+      size: 36804
     - path: data/interim/kaggle.csv
       hash: md5
       md5: 1c9a549d8be1694978252c63be36e857
@@ -41,15 +45,15 @@ stages:
     outs:
     - path: data/processed/listings.csv
       hash: md5
-      md5: c04c5af5a530929f91db0c457b4c033a
-      size: 30435020
+      md5: fc04fc02147c12a433f630ad7ee8b940
+      size: 32169206
   train:
     cmd: python -m estate.ml.train
     deps:
     - path: data/processed/listings.csv
       hash: md5
-      md5: c04c5af5a530929f91db0c457b4c033a
-      size: 30435020
+      md5: fc04fc02147c12a433f630ad7ee8b940
+      size: 32169206
     - path: estate/ml/preprocess.py
       hash: md5
       md5: 61e8233cf32fe4fb29aea9d321859b6f
@@ -75,9 +79,65 @@ stages:
     outs:
     - path: artifact/model.joblib
       hash: md5
-      md5: 2b3786dcf0a97456638f58f4658f2b7c
-      size: 7814041
+      md5: 463b230db4633fa2744c3aefebf2a95f
+      size: 7802303
     - path: metrics.json
       hash: md5
-      md5: 262e02c4488bb652e4f78403bfc5644c
-      size: 589
+      md5: 1168017d61408148389954f05681318d
+      size: 588
+  cian:
+    cmd: python -m estate.data.cian --src data/raw/cian --out 
+      data/interim/cian.csv
+    deps:
+    - path: data/raw/cian
+      hash: md5
+      md5: fd09a17144963a1c0c30e4a31a77bfbe.dir
+      size: 126449
+      nfiles: 1
+    - path: estate/data/cian.py
+      hash: md5
+      md5: 1ae62178dc3989df20eb6453d758a58d
+      size: 5225
+    - path: estate/data/geocode.py
+      hash: md5
+      md5: 8bd530c74fac62387d284d8dfe456d0c
+      size: 3308
+    outs:
+    - path: data/interim/cian.csv
+      hash: md5
+      md5: dd49088c4b3d0e43db67ddb45d410fcc
+      size: 36804
+    - path: data/interim/geocode_cache.csv
+      hash: md5
+      md5: 5e735a1cf34e5884936ba459daa7f654
+      size: 12474
+  rag_index:
+    cmd: python -m estate.data.rag_index --src data/raw/cian --db 
+      features/listings.db
+    deps:
+    - path: data/raw/cian
+      hash: md5
+      md5: fd09a17144963a1c0c30e4a31a77bfbe.dir
+      size: 126449
+      nfiles: 1
+    - path: estate/data/cian.py
+      hash: md5
+      md5: 1ae62178dc3989df20eb6453d758a58d
+      size: 5225
+    - path: estate/data/rag_index.py
+      hash: md5
+      md5: 8e99d92f2f0cd1092c87989fa2fa8d15
+      size: 1345
+    - path: extract_descriptions.py
+      hash: md5
+      md5: 6565b584a8aee7095d059615735e2561
+      size: 12979
+    - path: service/vector_store.py
+      hash: md5
+      md5: 0e9d84ddf3762574377a6c7f75c50a9c
+      size: 13048
+    outs:
+    - path: features/listings.db
+      hash: md5
+      md5: f334f615956d19a357e69f892eac0448
+      size: 3735552

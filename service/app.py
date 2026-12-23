@@ -35,7 +35,7 @@ DEFAULTS = {
     "MLFLOW_TRACKING_URI": None,
     "DATABASE_URL": "sqlite:///service/predictions.db",
     "ORIGIN": "http://localhost:5000",
-    "DOMCLICK_PATH": "data/interim/domclick.csv",
+    "LISTINGS_CSV": "data/interim/cian.csv",
 }
 
 
@@ -78,8 +78,8 @@ def create_app(config=None, model_bundle=None, storage=None):
         frame = pd.DataFrame(rows).reindex(columns=FEATURES)
         return np.expm1(bundle.pipeline.predict(frame)).astype(float)
 
-    listings = chat.load_listings(app.config["DOMCLICK_PATH"])
-    app.logger.info("chat: %d объявлений Domclick с координатами", len(listings))
+    listings = chat.load_listings(app.config["LISTINGS_CSV"])
+    app.logger.info("chat: %d объявлений Циана с координатами", len(listings))
 
     @app.post("/api/chat")
     @auth.login_required

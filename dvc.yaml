@@ -8,23 +8,22 @@ stages:
     outs:
       - data/interim/kaggle.csv
 
-  domclick:
-    cmd: python -m estate.data.domclick --src data/raw/domclick --out data/interim/domclick.csv
+  cian:
+    cmd: python -m estate.data.cian --src data/raw/cian --out data/interim/cian.csv
     deps:
-      - data/raw/domclick
-      - estate/data/domclick.py
+      - data/raw/cian
+      - estate/data/cian.py
       - estate/data/geocode.py
-      - extract_descriptions.py
     outs:
-      - data/interim/domclick.csv
+      - data/interim/cian.csv
       - data/interim/geocode_cache.csv:
           persist: true
 
   build:
-    cmd: python -m estate.data.build data/interim/kaggle.csv data/interim/domclick.csv --out data/processed/listings.csv
+    cmd: python -m estate.data.build data/interim/kaggle.csv data/interim/cian.csv --out data/processed/listings.csv
     deps:
       - data/interim/kaggle.csv
-      - data/interim/domclick.csv
+      - data/interim/cian.csv
       - estate/data/build.py
       - estate/data/schema.py
     outs:
@@ -46,9 +45,11 @@ stages:
           cache: false
 
   rag_index:
-    cmd: python extract_descriptions.py --data-dir data/raw/domclick --db features/listings.db
+    cmd: python -m estate.data.rag_index --src data/raw/cian --db features/listings.db
     deps:
-      - data/raw/domclick
+      - data/raw/cian
+      - estate/data/cian.py
+      - estate/data/rag_index.py
       - extract_descriptions.py
       - service/vector_store.py
     outs:
