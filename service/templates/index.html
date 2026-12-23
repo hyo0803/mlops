@@ -88,6 +88,11 @@
 <script>
   const form = document.getElementById("form");
   const result = document.getElementById("result");
+  // Токен запоминается в этом браузере, чтобы не вводить его каждый раз
+  try { form.elements.token.value = localStorage.getItem("apiToken") || ""; } catch (e) {}
+  form.elements.token.addEventListener("change", () => {
+    try { localStorage.setItem("apiToken", form.elements.token.value); } catch (e) {}
+  });
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();

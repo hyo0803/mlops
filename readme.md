@@ -21,75 +21,60 @@
 ![](img/arch.png)
 
 
-### Как запустить
-1. Клонируйте репозиторий:
-```bash
-git clone https://github.com/labintsev/mlops.git
-```
+### Первый запуск
 
-2. Создайте venv и установите зависимости:
+1. Клонировать репозиторий и создать окружение:
 ```bash
+git clone https://github.com/hyo0803/mlops.git && cd mlops
 python -m venv venv
-venv/Scripts/activate
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-4. Запустите сервис (модель по умолчанию берётся из `MODEL_NAME` в `.env`)
-```sh
-python service/app.py
-# или с явным указанием модели из service/predict.py
-python service/app.py -m baseline_const
-```
-Веб приложение доступно по ссылке `http://127.0.0.1:5000`
-API endpoint доступен  по ссылке `http://127.0.0.1:5000/api/numbers`
-
-Чтобы добавить новую модель, объявите функцию `def my_model(X): ...` в `service/predict.py`
-и зарегистрируйте её в словаре `MODELS` — после этого её можно выбрать через `-m` / `MODEL_NAME`.
-
-## Сбор данных
-Для сбора данных используем [Instant data scraper](https://chromewebstore.google.com/detail/instant-data-scraper/ofaokhiedipichpaobibbnahnkdoiiah?pli=1)
-
-
-### Признаки
-Используемые данные включают следующие характеристики:
-* Площадь жилья
-* Количество комнат
-* Этаж квартиры
-* Этажей в доме
-
-### RAG-чат по описаниям объявлений (Ollama + Haystack + sqlite-vec)
-Сервис умеет подбирать квартиры по текстовому описанию с помощью локальной LLM.
-
-1. Установите Ollama, запустите сервер и загрузите модели:
+2. Создать `.env` с токеном API (токен напечатается — его вводят в поле «Токен API» на форме):
 ```bash
-ollama serve
-ollama pull nomic-embed-text  # модель эмбеддингов для векторизации описаний
-ollama pull qwen3.8:latest    # LLM для генерации ответов (или укажите свою)
+python scripts/init_env.py
 ```
-2. Извлеките описания объявлений из `data/*.xlsx` и сразу посчитайте эмбеддинги:
+
+3. Получить данные и модель из DVC (или пересобрать: `dvc repro`):
 ```bash
-python extract_descriptions.py
-# по умолчанию: описания и векторы — в features/listings.db,
-# лог — в logs/extract_descriptions.log
+dvc pull
 ```
-Скрипт сохраняет описания в таблицу `listing_descriptions` и записывает их векторы
-в индекс sqlite-vec (`listing_embeddings`) той же SQLite-базы. Повторный запуск
-векторизует только новые или изменённые описания, а при смене модели эмбеддингов
-индекс пересобирается автоматически.
-3. Запустите сервис и откройте `http://127.0.0.1:5500` — на странице появится окно чата
-   «Подбор квартиры по описанию». API: `POST /api/chat` с телом `{"question": "..."}`.
 
-Сервис не строит индекс при старте: на каждый запрос он считает эмбеддинг вопроса
-и ищет ближайшие объявления KNN-запросом в уже наполненной базе (логика —
-`service/vector_store.py` и `service/llm_chat.py`). Если индекс ещё не построен,
-чат вернёт подсказку запустить `extract_descriptions.py`.
+4. Запустить сервис.
+   Локально: `python -m service.app` → http://127.0.0.1:5000
 
-Настройки задаются в `.env` (`OLLAMA_URL`, `OLLAMA_EMBED_MODEL`, `OLLAMA_LLM_MODEL`,
-`LISTINGS_DB_PATH`, `RAG_TOP_K`); `extract_descriptions.py` дополнительно принимает
-`--embed-model`, `--ollama-url`, `--log-file` и `--verbose`. Логи пишутся в консоль и в файлы:
-`logs/extract_descriptions.log` (извлечение и индексация) и `service/flask.log` (запросы сервиса
-и RAG-поиск).
+   В Docker (сервис + PostgreSQL + Prometheus + Grafana):
+```bash
+docker compose up --build
+```
+   - сервис: http://127.0.0.1:8000, журнал запросов: http://127.0.0.1:8000/dashboard
+   - Grafana: http://127.0.0.1:3000 (admin / admin)
+   - Prometheus: http://127.0.0.1:9090
 
+5. Для RAG-чата нужна [Ollama](https://ollama.com) с моделями:
+```bash
+ollama pull nomic-embed-text
+ollama pull qwen2.5:3b
+```
+
+Запрос к API без формы:
+```bash
+curl -X POST http://127.0.0.1:5000/api/numbers \
+  -H "Authorization: Bearer $(grep APP_TOKEN .env | cut -d= -f2)" \
+  -H "Content-Type: application/json" \
+  -d '{"date":"2026-12-01","geo_lat":55.75,"geo_lon":37.6,"building_type":2,"object_type":1,
+       "level":7,"levels":17,"rooms":2,"area":54,"kitchen_area":10}'
+```
+
+### Что где
+| Тема | Ветка | Описание |
+|---|---|---|
+| Дизайн-документ | `sem1-design-doc` | [design_doc.md](design_doc.md) |
+| DVC | `sem2-dvc` | [docs/sem2-dvc.md](docs/sem2-dvc.md) |
+| MLflow | `sem3-mlflow` | [docs/sem3-mlflow.md](docs/sem3-mlflow.md) |
+| Мониторинг, CI/CD | `sem4-monitoring-ci` | [docs/sem4-monitoring-ci.md](docs/sem4-monitoring-ci.md) |
+| RAG-чат | `sem5-rag` | [docs/sem5-rag.md](docs/sem5-rag.md) |
 
 ## Содержание курса
 
