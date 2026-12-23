@@ -43,3 +43,41 @@ stages:
       hash: md5
       md5: afa5c3846fb182f038f63b000cf09664
       size: 31320150
+  train:
+    cmd: python -m estate.ml.train
+    deps:
+    - path: data/processed/listings.csv
+      hash: md5
+      md5: afa5c3846fb182f038f63b000cf09664
+      size: 31320150
+    - path: estate/ml/preprocess.py
+      hash: md5
+      md5: 61e8233cf32fe4fb29aea9d321859b6f
+      size: 6167
+    - path: estate/ml/train.py
+      hash: md5
+      md5: 427577b47d9ad986be5bacda566730e4
+      size: 9309
+    params:
+      params.yaml:
+        train:
+          data: data/processed/listings.csv
+          max_rows: 200000
+          test_size: 0.2
+          n_folds: 5
+          random_state: 42
+          min_gain_mae: 0.01
+          rf:
+            n_estimators: 60
+            max_depth: 14
+            min_samples_leaf: 20
+            max_features: 0.5
+    outs:
+    - path: artifact/model.joblib
+      hash: md5
+      md5: 71dcc3937425db4979912c75b3287a49
+      size: 7760824
+    - path: metrics.json
+      hash: md5
+      md5: b2c81a92064664bb8dd5bb7a14a96899
+      size: 588
