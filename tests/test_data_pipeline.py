@@ -100,3 +100,18 @@ def test_kaggle_drops_placeholder_coordinates():
         {**listing(), "region": kaggle.MOSCOW_REGION},
     ])
     assert len(kaggle.convert(raw)) == 1
+
+
+def test_domclick_adapter_builds_common_format():
+    from estate.data import domclick
+
+    item = {"id": "42", "url": "u", "address": "Тверская ул., 1", "floor": 7, "total_floors": 17,
+            "rooms": 2, "area": 54.0, "price": 12_000_000, "object_type": 11}
+    df = domclick.convert([item], lambda address: (55.76, 37.61), "2026-12-20")
+    assert list(df.columns) == COLUMNS
+    row = df.iloc[0]
+    assert row["address"] == "Москва, Тверская ул., 1"
+    assert (row["geo_lat"], row["source"]) == (55.76, "domclick")
+    assert (row["building_type"], row["object_type"]) == (0, 11)
+    assert domclick.object_type_from_name("data/raw/domclick/novostroyki_1.xlsx") == 11
+    assert domclick.object_type_from_name("data/raw/domclick/vtorichka.xlsx") == 1

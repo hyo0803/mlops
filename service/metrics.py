@@ -15,7 +15,7 @@ from prometheus_client.core import GaugeMetricFamily
 
 from service import monitoring
 
-TRACKED = {"/api/numbers": "predict", "/api/numbers/batch": "batch"}
+TRACKED = {"/api/numbers": "predict", "/api/numbers/batch": "batch", "/api/chat": "chat"}
 
 
 class DriftCollector:

@@ -22,8 +22,14 @@
     #result.ok .price { color: var(--ok); font-size: 28px; font-weight: 700; }
     #result.err { color: var(--err); }
     .meta { color: var(--muted); font-size: 13px; margin-top: 6px; }
+    h2 { font-size: 19px; margin: 32px 0 4px; }
+    form.chat { grid-template-columns: 1fr auto; }
+    form.chat button { grid-column: auto; padding: 9px 18px; }
+    #answer .reply { white-space: pre-wrap; background: var(--card); border:1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 12px; }
+    .doc { background: var(--card); border:1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 8px; font-size: 14px; }
+    .doc .cheap { color: var(--ok); font-weight: 600; } .doc .dear { color: var(--err); font-weight: 600; }
     nav { margin-top: 16px; font-size: 14px; } nav a { color: var(--accent); }
-    @media (max-width: 560px) { form { grid-template-columns: 1fr; } }
+    @media (max-width: 560px) { form, form.chat { grid-template-columns: 1fr; } form.chat button { grid-column: 1 / -1; } }
   </style>
 </head>
 <body>
@@ -68,7 +74,16 @@
   </form>
 
   <div id="result"></div>
-  <nav><a href="/dashboard">Мониторинг</a></nav>
+
+  <h2>Подбор по описанию объявлений</h2>
+  <p class="sub">Чат ищет похожие объявления Domclick и сравнивает их цену с оценкой модели.</p>
+  <form id="chat" class="chat">
+    <input name="question" class="wide" maxlength="500" placeholder="двушка у метро с ремонтом до 20 млн" required>
+    <button type="submit">Спросить</button>
+  </form>
+  <div id="answer"></div>
+
+  <nav><a href="/dashboard">Журнал запросов</a> · <a href="http://127.0.0.1:3000">Grafana</a></nav>
 </main>
 <script>
   const form = document.getElementById("form");
@@ -108,6 +123,43 @@
       result.style.display = "block";
       result.className = "err";
       result.textContent = "Сервис недоступен";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  const chatForm = document.getElementById("chat");
+  const answer = document.getElementById("answer");
+  const rub = (v) => Number(v).toLocaleString("ru-RU") + " ₽";
+  const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+  chatForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const button = chatForm.querySelector("button");
+    button.disabled = true;
+    answer.innerHTML = '<p class="meta">Ищу объявления…</p>';
+    try {
+      const resp = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": "Bearer " + form.elements.token.value },
+        body: JSON.stringify({ question: chatForm.elements.question.value }),
+      });
+      const body = await resp.json();
+      if (body.status !== "success") { answer.innerHTML = `<div class="reply err">${esc(body.data)}</div>`; return; }
+      const docs = body.data.documents.map((d) => {
+        let verdict = "";
+        if (d.price_vs_model_pct !== undefined) {
+          const pct = d.price_vs_model_pct;
+          verdict = pct < 0 ? `<span class="cheap">дешевле оценки на ${-pct}%</span>`
+                            : `<span class="dear">дороже оценки на ${pct}%</span>`;
+          verdict = `<br>оценка модели ${rub(d.model_price)} · ${verdict}`;
+        }
+        return `<div class="doc"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.address || "объявление")}</a>
+          <br>${esc(d.rooms)}-комн., ${esc(d.area)} м², ${esc(d.floor)}/${esc(d.total_floors)} эт. · ${d.price ? rub(d.price) : "цена не указана"}${verdict}</div>`;
+      }).join("");
+      answer.innerHTML = `<div class="reply">${esc(body.data.answer)}</div>${docs}`;
+    } catch (err) {
+      answer.innerHTML = '<div class="reply err">Сервис недоступен</div>';
     } finally {
       button.disabled = false;
     }

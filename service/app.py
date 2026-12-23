@@ -18,7 +18,7 @@ from flask_httpauth import HTTPTokenAuth
 from pydantic import ValidationError
 
 from estate.data.schema import FEATURES
-from service import monitoring
+from service import chat, monitoring
 from service.contracts import BatchRequest, Features
 from service.metrics import init_metrics
 from service.model import load_model
@@ -35,6 +35,7 @@ DEFAULTS = {
     "MLFLOW_TRACKING_URI": None,
     "DATABASE_URL": "sqlite:///service/predictions.db",
     "ORIGIN": "http://localhost:5000",
+    "DOMCLICK_PATH": "data/interim/domclick.csv",
 }
 
 
@@ -76,6 +77,28 @@ def create_app(config=None, model_bundle=None, storage=None):
     def predict_prices(rows):
         frame = pd.DataFrame(rows).reindex(columns=FEATURES)
         return np.expm1(bundle.pipeline.predict(frame)).astype(float)
+
+    listings = chat.load_listings(app.config["DOMCLICK_PATH"])
+    app.logger.info("chat: %d объявлений Domclick с координатами", len(listings))
+
+    @app.post("/api/chat")
+    @auth.login_required
+    def chat_endpoint():
+        body = request.get_json(silent=True) or {}
+        question = str(body.get("question") or "").strip()
+        if not question:
+            return jsonify({"status": "error", "data": "пустой вопрос"}), 400
+        if len(question) > 500:
+            return jsonify({"status": "error", "data": "вопрос длиннее 500 символов"}), 400
+        try:
+            result = chat.ask(question, listings, predict_prices)
+        except chat.ChatUnavailable as exc:
+            app.logger.warning("chat unavailable: %s", exc)
+            return jsonify({"status": "error", "data": str(exc)}), 503
+        except Exception:
+            app.logger.exception("chat failed")
+            return jsonify({"status": "error", "data": "ошибка чата"}), 500
+        return jsonify({"status": "success", "data": result})
 
     @app.get("/")
     def index():
