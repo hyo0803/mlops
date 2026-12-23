@@ -23,41 +23,22 @@
 
 ### Первый запуск
 
-1. Клонировать репозиторий и создать окружение:
+Нужны Python 3.12 и Docker Desktop.
 ```bash
 git clone https://github.com/hyo0803/mlops.git && cd mlops
-python -m venv venv
-source venv/bin/activate          # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+./start.sh            # или ./start.sh --watch — с автообновлением модели
+./start.sh stop       # остановить
 ```
+Скрипт сам создаёт venv, `.env` с токеном API (токен покажется в окне), скачивает данные из DVC,
+запускает Docker, поднимает сервис, MLflow, Prometheus и Grafana, а при пустом MLflow обучает модель.
+Повторный запуск ничего не пересоздаёт.
 
-2. Создать `.env` с токеном API (токен напечатается — его вводят в поле «Токен API» на форме):
-```bash
-python scripts/init_env.py
-```
+- сервис: http://127.0.0.1:8000, журнал запросов: http://127.0.0.1:8000/dashboard
+- Grafana: http://127.0.0.1:3000 (admin / admin), Prometheus: http://127.0.0.1:9090
+- MLflow: http://127.0.0.1:5001
 
-3. Получить данные и модель из DVC (или пересобрать: `dvc repro`):
-```bash
-dvc pull
-```
-
-4. Запустить сервис.
-   Локально: `python -m service.app` → http://127.0.0.1:5050
-
-   В Docker (сервис + PostgreSQL + Prometheus + Grafana):
-```bash
-docker compose up --build
-```
-   - сервис: http://127.0.0.1:8000, журнал запросов: http://127.0.0.1:8000/dashboard
-   - Grafana: http://127.0.0.1:3000 (admin / admin)
-   - Prometheus: http://127.0.0.1:9090
-   - MLflow: http://127.0.0.1:5001 (сервис берёт из него модель `estate-rf@champion`)
-
-5. Для RAG-чата нужна [Ollama](https://ollama.com) с моделями:
-```bash
-ollama pull nomic-embed-text
-ollama pull qwen2.5:3b
-```
+Без Docker: `python scripts/init_env.py && python -m service.app` → http://127.0.0.1:5050.
+Для RAG-чата нужна [Ollama](https://ollama.com): `ollama pull nomic-embed-text && ollama pull qwen2.5:3b`.
 
 Запрос к API без формы:
 ```bash
