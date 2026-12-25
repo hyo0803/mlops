@@ -25,15 +25,22 @@ python -m estate.update --push     # в конце ещё git push (или AUTO_
    с сообщением вида `update data: cian 200 listings, model v3 champion`.
 8. Уведомление macOS и лог в `logs/update.log`. Два запуска одновременно не пойдут: стоит lock-файл.
 
-## Автозапуск по папке (macOS, launchd)
+## Данные из estate-collector (S3)
+
+Основной источник для обучения — датасет сборщика `estate-collector`: объявления inpars за последний год.
+Kaggle 2018–2021 из обучения убран: цены там примерно вдвое ниже нынешних. Выгрузки Циана остались.
 
 ```bash
-./scripts/install_watcher.sh          # установить
-./scripts/install_watcher.sh remove   # удалить
+python -m estate.data.inpars --pin-latest   # записать в params.yaml ключ последнего экспорта
+python -m estate.update --no-wait           # скачать его, проверить, переобучить
 ```
 
-Агент `com.estate.update` следит за `data/raw/cian`: положил туда новый xlsx, и через минуту всё обновилось само.
-Логи: `logs/update.log`, `logs/launchd.err`.
+Ключ экспорта лежит в `params.yaml` → `inpars.export`, поэтому версия данных видна в git.
+Доступ к бакету — переменные `S3_*` в `.env`, достаточно ключа только на чтение.
+Стадия `validate_inpars` проверяет партию так же, как `validate` — выгрузки Циана.
+
+Holdout делится по участкам карты ~1 км, а не по домам: координаты одного дома на разных сайтах
+расходятся, и одна квартира попадала и в train, и в test. MAPE с прежними метриками не сравнивать.
 
 ## MLflow-сервер
 
@@ -56,5 +63,5 @@ dvc repro -f train
 
 ## Чего не хватает до настоящего прода
 
-Расписание вместо launchd (Airflow/cron на сервере), отдельный staging-прогон перед сменой champion,
+Запуск по расписанию (Airflow/cron на сервере), отдельный staging-прогон перед сменой champion,
 алерты Grafana на дрейф и ошибки, хранение секретов не в `.env`, несколько реплик сервиса за балансировщиком.

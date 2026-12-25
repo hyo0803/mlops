@@ -1,12 +1,24 @@
 stages:
-  kaggle:
-    cmd: python -m estate.data.kaggle --src data/raw/kaggle/all_v2.csv --out data/interim/kaggle.csv
+  inpars:
+    cmd: python -m estate.data.inpars --out data/interim/inpars.csv
     deps:
-      - data/raw/kaggle
-      - estate/data/kaggle.py
+      - estate/data/inpars.py
       - estate/data/schema.py
+    params:
+      - inpars
     outs:
-      - data/interim/kaggle.csv
+      - data/interim/inpars.csv
+
+  validate_inpars:
+    cmd: python -m estate.data.validate_batch --src data/interim/inpars.csv --report reports/inpars_batch.json
+    deps:
+      - data/interim/inpars.csv
+      - estate/data/validate_batch.py
+    params:
+      - validate
+    metrics:
+      - reports/inpars_batch.json:
+          cache: false
 
   cian:
     cmd: python -m estate.data.cian --src data/raw/cian --out data/interim/cian.csv
@@ -31,11 +43,12 @@ stages:
           cache: false
 
   build:
-    cmd: python -m estate.data.build data/interim/kaggle.csv data/interim/cian.csv --out data/processed/listings.csv
+    cmd: python -m estate.data.build data/interim/inpars.csv data/interim/cian.csv --out data/processed/listings.csv
     deps:
-      - data/interim/kaggle.csv
+      - data/interim/inpars.csv
       - data/interim/cian.csv
       - reports/cian_batch.json
+      - reports/inpars_batch.json
       - estate/data/build.py
       - estate/data/schema.py
     outs:

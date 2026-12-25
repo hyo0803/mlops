@@ -4,11 +4,15 @@
 
 - holdout 20% и K-Fold (K=5) на train строятся по дому, чтобы квартиры
   одного дома не попадали одновременно в train и test;
+- последние fresh_days дней в train не попадают: на них (и на отложенных домах)
+  считается метрика fresh — качество на текущем рынке. По ней выбирается champion,
+  если свежих строк хватает, иначе — по обычному holdout;
 - основная метрика MAE, дополнительно MAPE, RMSE, R2 (в log-шкале);
 - baseline — константа-медиана цены по train;
 - в MLflow пишутся параметры, метрики, хеш коммита и версия данных DVC,
   модель регистрируется; alias champion получает только лучшая модель.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -31,7 +35,7 @@ from sklearn.metrics import (
     mean_squared_error,
     r2_score,
 )
-from sklearn.model_selection import GroupKFold, GroupShuffleSplit
+from sklearn.model_selection import GroupKFold
 from sklearn.pipeline import Pipeline
 
 from estate.data.schema import FEATURES, TARGET
@@ -51,12 +55,32 @@ def load_params(path="params.yaml"):
 
 
 def house_key(df):
-    """Ключ дома: координаты с точностью ~10 м + этажность."""
-    return (
-        df["geo_lat"].round(4).astype(str) + "_"
-        + df["geo_lon"].round(4).astype(str) + "_"
-        + df["levels"].astype(int).astype(str)
-    )
+    """Участок карты ~1 км: дом целиком попадает в одну часть.
+
+    Точных координат мало: на разных сайтах точки одного дома расходятся на десятки метров,
+    и одна квартира оказывалась и в train, и в test.
+    """
+    return df["geo_lat"].round(2).astype(str) + "_" + df["geo_lon"].round(2).astype(str)
+
+
+def in_test_houses(groups, test_size):
+    """Дом всегда попадает в одну и ту же часть: хеш не зависит от остальных данных.
+
+    Иначе при добавлении данных дома перемешиваются, и champion оценивается
+    на домах, на которых сам учился.
+    """
+    share = {g: int(hashlib.md5(g.encode()).hexdigest()[:8], 16) / 16**8 for g in groups.unique()}
+    return (groups.map(share) < test_size).to_numpy()
+
+
+def sample_rows(df, is_fresh, max_rows, random_state):
+    """Подвыборка до max_rows; свежие строки сохраняются все, случайно берутся только старые."""
+    if not max_rows or len(df) <= max_rows:
+        return df.index
+    fresh = df.index[is_fresh]
+    old = df.index[~is_fresh]
+    keep = min(max(max_rows - len(fresh), 0), len(old))
+    return fresh.append(df.loc[old].sample(keep, random_state=random_state).index).sort_values()
 
 
 def build_pipeline(rf_params, random_state):
@@ -73,6 +97,26 @@ def metrics(y_true, y_pred):
         "rmse": float(np.sqrt(mean_squared_error(y_true, y_pred))),
         "r2_log": float(r2_score(np.log1p(y_true), np.log1p(np.maximum(y_pred, 0)))),
     }
+
+
+def segment_metrics(X, y_true, y_pred):
+    """Ошибка по срезам: средняя метрика скрывает провалы на отдельных сегментах."""
+    df = pd.DataFrame({
+        "rooms": X["rooms"].clip(0, 4).astype(int).astype(str).to_numpy(),
+        "area": pd.cut(X["area"], [0, 40, 60, 100, np.inf],
+                       labels=["<=40", "40-60", "60-100", ">100"]).astype(str).to_numpy(),
+        "object_type": X["object_type"].astype(int).astype(str).to_numpy(),
+        "y": np.asarray(y_true, float), "p": np.asarray(y_pred, float),
+    })
+    out = {}
+    for col in ("rooms", "area", "object_type"):
+        for value, part in df.groupby(col):
+            out[f"{col}={value}"] = {
+                "rows": len(part),
+                "mape": float(((part["p"] - part["y"]).abs() / part["y"]).mean() * 100),
+                "median_ratio": float((part["p"] / part["y"]).median()),
+            }
+    return out
 
 
 def fit_predict(pipe, X_train, y_train, X_eval):
@@ -169,16 +213,22 @@ def importance_figure(pipe):
 def train(params):
     rs = params["random_state"]
     df = pd.read_csv(params["data"])
-    if params.get("max_rows") and len(df) > params["max_rows"]:
-        df = df.sample(params["max_rows"], random_state=rs)
+    dates = pd.to_datetime(df["date"])
+    cutoff = dates.max() - pd.Timedelta(days=params["fresh_days"])
+    df = df.loc[sample_rows(df, (dates > cutoff).to_numpy(), params.get("max_rows"), rs)]
+    is_fresh = (dates.loc[df.index] > cutoff).to_numpy()
     df = df.reset_index(drop=True)
     X, y, groups = df[FEATURES], df[TARGET].to_numpy(float), house_key(df)
-    print(f"данные: {len(df):,} строк, домов: {groups.nunique():,}")
+    print(f"данные: {len(df):,} строк, домов: {groups.nunique():,}, "
+          f"после {cutoff:%Y-%m-%d}: {is_fresh.sum():,}")
 
-    split = GroupShuffleSplit(n_splits=1, test_size=params["test_size"], random_state=rs)
-    train_idx, test_idx = next(split.split(X, y, groups))
+    held_out = in_test_houses(groups, params["test_size"])
+    train_idx = np.flatnonzero(~held_out & ~is_fresh)
+    test_idx = np.flatnonzero(held_out & ~is_fresh)
+    fresh_idx = np.flatnonzero(held_out & is_fresh)
     X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
     y_train, y_test = y[train_idx], y[test_idx]
+    X_fresh, y_fresh = X.iloc[fresh_idx], y[fresh_idx]
 
     # K-Fold по домам на train
     cv = []
@@ -202,6 +252,17 @@ def train(params):
         raise RuntimeError("модель не лучше baseline_const — не регистрируем")
 
     result = {"cv_mean": cv_mean, "cv_std": cv_std, "test": test, "baseline": baseline}
+    if len(fresh_idx):
+        pred = np.expm1(pipe.predict(X_fresh))
+        result["fresh"] = {**metrics(y_fresh, pred),
+                           "median_ratio": float(np.median(pred / y_fresh)), "rows": len(fresh_idx)}
+        result["fresh_segments"] = segment_metrics(X_fresh, y_fresh, pred)
+        print(f"свежие данные ({len(fresh_idx)} строк): MAPE {result['fresh']['mape']:.1f}%, "
+              f"прогноз/цена {result['fresh']['median_ratio']:.2f}")
+    gate_on = "fresh" if len(fresh_idx) >= params["min_fresh_rows"] else "test"
+    if gate_on == "test":
+        print(f"  ВНИМАНИЕ: свежих строк {len(fresh_idx)} < {params['min_fresh_rows']}, champion выбирается "
+              "по старому holdout — его метрики не описывают текущий рынок")
 
     metadata = {
         "model_name": REGISTRY_NAME,
@@ -219,46 +280,48 @@ def train(params):
     MODEL_PATH.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"pipeline": pipe, "metadata": metadata}, MODEL_PATH, compress=3)
 
-    result["gate"] = log_to_mlflow(pipe, params, result, metadata, X_test, y_test)
+    X_gate, y_gate = (X_fresh, y_fresh) if gate_on == "fresh" else (X_test, y_test)
+    result["gate"] = log_to_mlflow(pipe, params, result, metadata, X_gate, y_gate, gate_on)
     METRICS_PATH.write_text(json.dumps(result, indent=2, ensure_ascii=False))
     return result
 
 
-def log_to_mlflow(pipe, params, result, metadata, X_test, y_test):
+def log_to_mlflow(pipe, params, result, metadata, X_gate, y_gate, gate_on="test"):
     mlflow.set_tracking_uri(os.getenv("MLFLOW_TRACKING_URI", "http://127.0.0.1:5001"))
     mlflow.set_experiment(EXPERIMENT)
     client = MlflowClient()
     # Чемпиона оцениваем до регистрации кандидата, на том же holdout
-    old_version, old = evaluate_champion(client, X_test, y_test)
+    old_version, old = evaluate_champion(client, X_gate, y_gate)
 
     with mlflow.start_run(run_name=f"rf_depth{params['rf']['max_depth']}") as run:
         mlflow.log_params({**{f"rf_{k}": v for k, v in params["rf"].items()},
                            "max_rows": params["max_rows"], "test_size": params["test_size"],
-                           "n_folds": params["n_folds"], "split": "group_by_house"})
+                           "n_folds": params["n_folds"], "split": "house_hash+time",
+                           "fresh_days": params["fresh_days"], "gate_on": gate_on})
         mlflow.set_tags({"git_commit": metadata["git_commit"],
                          "data_md5": metadata["data_md5"], "data_path": params["data"]})
-        for group in ("cv_mean", "cv_std", "test", "baseline"):
-            mlflow.log_metrics({f"{group}_{k}": v for k, v in result[group].items()})
+        for group in ("cv_mean", "cv_std", "test", "baseline", "fresh"):
+            mlflow.log_metrics({f"{group}_{k}": v for k, v in result.get(group, {}).items()})
         if old is not None:
             mlflow.log_metrics({f"champion_{k}": v for k, v in old.items()})
         mlflow.log_dict(metadata, "metadata.json")
         mlflow.log_figure(importance_figure(pipe), "feature_importances.png")
-        info = mlflow.sklearn.log_model(pipe, name="model", input_example=X_test.head(3),
+        info = mlflow.sklearn.log_model(pipe, name="model", input_example=X_gate.head(3),
                                         registered_model_name=REGISTRY_NAME,
                                         skops_trusted_types=TRUSTED_TYPES)
 
     version = int(info.registered_model_version)
-    promote = should_promote(result["test"], old, params["min_gain_mae"])
+    promote = should_promote(result[gate_on], old, params["min_gain_mae"])
     client.set_registered_model_alias(REGISTRY_NAME, "challenger", version)
     if promote:
         client.set_registered_model_alias(REGISTRY_NAME, "champion", version)
     if old is not None:
-        print(f"  champion v{old_version} на том же holdout: MAE {old['mae'] / 1e6:.2f} млн, "
+        print(f"  champion v{old_version} на той же выборке ({gate_on}): MAE {old['mae'] / 1e6:.2f} млн, "
               f"MAPE {old['mape']:.1f}%")
     print(f"MLflow run {run.info.run_id}: {REGISTRY_NAME} v{version}, "
           f"champion до: v{old_version}, стала champion: {promote}")
     return {"model_version": version, "champion_before": int(old_version or 0),
-            "promoted": int(promote)}
+            "promoted": int(promote), "gate_on": gate_on}
 
 
 if __name__ == "__main__":
