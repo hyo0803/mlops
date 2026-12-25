@@ -26,7 +26,7 @@
 Нужны Python 3.12 и Docker Desktop.
 ```bash
 git clone https://github.com/hyo0803/mlops.git && cd mlops
-./start.sh            # или ./start.sh --watch — с автообновлением модели
+./start.sh
 ./start.sh stop       # остановить
 ```
 Скрипт сам создаёт venv, `.env` с токеном API (токен покажется в окне), скачивает данные из DVC,

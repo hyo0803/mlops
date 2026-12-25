@@ -1,7 +1,6 @@
 #!/bin/sh
 # Запуск всего проекта одной командой.
 #   ./start.sh          — поднять сервис, MLflow, Prometheus, Grafana
-#   ./start.sh --watch  — то же + автообновление модели при новых файлах в data/raw/cian
 #   ./start.sh stop     — остановить (данные в volumes сохраняются)
 set -e
 cd "$(dirname "$0")"
@@ -51,8 +50,6 @@ if ! curl -sf "http://127.0.0.1:5001/api/2.0/mlflow/registered-models/alias?name
   MLFLOW_TRACKING_URI=http://127.0.0.1:5001 $PY -m dvc repro -f train
   curl -sf -XPOST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/admin/reload >/dev/null || true
 fi
-
-[ "$1" = "--watch" ] && ./scripts/install_watcher.sh
 
 cat <<MSG
 
