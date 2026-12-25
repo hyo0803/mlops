@@ -42,3 +42,10 @@ def test_promoted_model_triggers_reload(monkeypatch):
     msg = up.update(wait=False)
     assert reloaded and committed == [msg]
     assert "v5 champion" in msg
+
+
+def test_run_uses_same_python(monkeypatch):
+    import sys
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # venv не активирован
+    assert up.run([sys.executable, "-c", "import os; print(os.environ['PATH'])"]).stdout.startswith(
+        str(up.Path(sys.executable).parent))

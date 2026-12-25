@@ -67,7 +67,9 @@ def wait_until_stable(folder, quiet_sec=10, timeout_sec=600, sleep=time.sleep):
 
 def run(cmd, check=True):
     log.info("$ %s", " ".join(cmd))
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # Стадии в dvc.yaml вызывают просто python: он должен быть тем же, что запустил обновление
+    env = {**os.environ, "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"}
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
     output = (proc.stdout + proc.stderr).strip()
     for line in output.splitlines():
         log.info("  %s", line)
