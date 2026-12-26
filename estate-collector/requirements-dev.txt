@@ -1,0 +1,4 @@
+-r requirements.txt
+moto[s3]
+pytest
+ruff

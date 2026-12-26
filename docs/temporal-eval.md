@@ -11,9 +11,9 @@
 inpars.ru ─► estate-collector ─► S3 (exports/) ─► стадия inpars ─► validate_inpars ─► build ─► train
                                  выгрузки Циана ─► стадия cian ───► validate ─────────┘
 ```
-- `estate-collector` — отдельный сервис. Он забирает объявления через API inpars.ru, убирает телефоны,
+- [`estate-collector/`](../estate-collector/README.md) — отдельный сервис со своими зависимостями и `.env`. Он забирает объявления через API inpars.ru, убирает телефоны,
   апартаменты, аукционы и повторы одной квартиры на разных площадках и кладёт датасет в S3.
-  С этим репозиторием его связывает только формат CSV.
+  С ML-сервисом его связывает только формат CSV.
 - Каждый экспорт — новый файл, старые не меняются. Ключ экспорта записан в `params.yaml` → `inpars.export`,
   поэтому версия данных видна в git.
 - `estate/data/inpars.py` скачивает этот экспорт, `validate_inpars` проверяет партию до обучения.
@@ -53,4 +53,5 @@ dvc metrics show
 ```
 
 ## Тесты
-`tests/test_inpars.py`, `tests/test_temporal_eval.py`.
+`tests/test_inpars.py`, `tests/test_temporal_eval.py`; сборщик: `cd estate-collector && pytest`
+(нужны зависимости из его `requirements-dev.txt`). В CI для него отдельный job.
