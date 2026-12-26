@@ -35,7 +35,7 @@
 <body>
 <main>
   <h1>Оценка стоимости квартиры</h1>
-  <p class="sub">Москва. Модель RandomForest, обучена на объявлениях 2018–2021 (Kaggle).</p>
+  <p class="sub">Москва. Модель RandomForest, обучена на объявлениях за последний год (цены предложения).</p>
 
   <form id="form">
     <label class="wide">Район (округ)
@@ -157,7 +157,7 @@
           const pct = d.price_vs_model_pct;
           verdict = pct < 0 ? `<span class="cheap">дешевле оценки на ${-pct}%</span>`
                             : `<span class="dear">дороже оценки на ${pct}%</span>`;
-          verdict = `<br>оценка модели (цены 2018–2021): ${rub(d.model_price)} · ${verdict}`;
+          verdict = `<br>оценка модели: ${rub(d.model_price)} · ${verdict}`;
         }
         return `<div class="doc"><a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.address || "объявление")}</a>
           <br>${esc(d.rooms)}-комн., ${esc(d.area)} м², ${esc(d.floor)}/${esc(d.total_floors)} эт. · ${d.price ? rub(d.price) : "цена не указана"}${verdict}</div>`;

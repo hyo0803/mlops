@@ -23,17 +23,17 @@ stages:
       md5: 1c9a549d8be1694978252c63be36e857
       size: 30503342
   build:
-    cmd: python -m estate.data.build data/interim/kaggle.csv 
+    cmd: python -m estate.data.build data/interim/inpars.csv 
       data/interim/cian.csv --out data/processed/listings.csv
     deps:
     - path: data/interim/cian.csv
       hash: md5
       md5: dd49088c4b3d0e43db67ddb45d410fcc
       size: 36804
-    - path: data/interim/kaggle.csv
+    - path: data/interim/inpars.csv
       hash: md5
-      md5: 1c9a549d8be1694978252c63be36e857
-      size: 30503342
+      md5: 6de4578e6886377b11282b13835a8231
+      size: 125896094
     - path: estate/data/build.py
       hash: md5
       md5: f73e161c11e2ba5ada3ae78b603ccf9e
@@ -46,32 +46,38 @@ stages:
       hash: md5
       md5: d6a92d6daa5390ec4de60a25d0945f5a
       size: 134
+    - path: reports/inpars_batch.json
+      hash: md5
+      md5: dbe45cc4abefc55812af4c8febf895e0
+      size: 146
     outs:
     - path: data/processed/listings.csv
       hash: md5
-      md5: fc04fc02147c12a433f630ad7ee8b940
-      size: 32169206
+      md5: 80ede29bf94c3dcc372a182277fb40ea
+      size: 128373147
   train:
     cmd: python -m estate.ml.train
     deps:
     - path: data/processed/listings.csv
       hash: md5
-      md5: fc04fc02147c12a433f630ad7ee8b940
-      size: 32169206
+      md5: 80ede29bf94c3dcc372a182277fb40ea
+      size: 128373147
     - path: estate/ml/preprocess.py
       hash: md5
       md5: 61e8233cf32fe4fb29aea9d321859b6f
       size: 6167
     - path: estate/ml/train.py
       hash: md5
-      md5: 0b28869735f0e3e52a3ca6a6f4b8c7a0
-      size: 11699
+      md5: 3ca01f10521840ba0ab9fd7d017fc009
+      size: 15670
     params:
       params.yaml:
         train:
           data: data/processed/listings.csv
-          max_rows: 200000
+          max_rows:
           test_size: 0.2
+          fresh_days: 14
+          min_fresh_rows: 500
           n_folds: 5
           random_state: 42
           min_gain_mae: 0.01
@@ -83,12 +89,12 @@ stages:
     outs:
     - path: artifact/model.joblib
       hash: md5
-      md5: 66ef1988e9414006d7fbe3da4b12e14a
-      size: 7802298
+      md5: 161aafa34966f3b45bb59eec43c4cc1f
+      size: 12814913
     - path: metrics.json
       hash: md5
-      md5: 4d991cc3901f485b2daff167e96b1a1f
-      size: 674
+      md5: c18ccd348fb31591f2cd5a42b39be97b
+      size: 2250
   cian:
     cmd: python -m estate.data.cian --src data/raw/cian --out 
       data/interim/cian.csv
@@ -170,3 +176,48 @@ stages:
       hash: md5
       md5: d6a92d6daa5390ec4de60a25d0945f5a
       size: 134
+  inpars:
+    cmd: python -m estate.data.inpars --out data/interim/inpars.csv
+    deps:
+    - path: estate/data/inpars.py
+      hash: md5
+      md5: 0968d0642e9a0facf589c54ad873b41b
+      size: 3941
+    - path: estate/data/schema.py
+      hash: md5
+      md5: e44706f716d70fcbe3006f113df33c66
+      size: 1797
+    params:
+      params.yaml:
+        inpars:
+          export: exports/listings-20261225T141645Z.csv.gz
+    outs:
+    - path: data/interim/inpars.csv
+      hash: md5
+      md5: 6de4578e6886377b11282b13835a8231
+      size: 125896094
+  validate_inpars:
+    cmd: python -m estate.data.validate_batch --src data/interim/inpars.csv 
+      --report reports/inpars_batch.json
+    deps:
+    - path: data/interim/inpars.csv
+      hash: md5
+      md5: 6de4578e6886377b11282b13835a8231
+      size: 125896094
+    - path: estate/data/validate_batch.py
+      hash: md5
+      md5: ff0bc87fa4c91b5bcebfc21a1d35f45c
+      size: 2632
+    params:
+      params.yaml:
+        validate:
+          min_geocoded_share: 0.7
+          min_valid_share: 0.6
+          median_price_range:
+          - 5000000
+          - 200000000
+    outs:
+    - path: reports/inpars_batch.json
+      hash: md5
+      md5: dbe45cc4abefc55812af4c8febf895e0
+      size: 146

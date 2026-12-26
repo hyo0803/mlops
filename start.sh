@@ -1,7 +1,6 @@
 #!/bin/sh
 # Запуск всего проекта одной командой.
 #   ./start.sh          — поднять сервис, MLflow, Prometheus, Grafana
-#   ./start.sh --watch  — то же + автообновление модели при новых файлах в data/raw/cian
 #   ./start.sh stop     — остановить (данные в volumes сохраняются)
 set -e
 cd "$(dirname "$0")"
@@ -32,7 +31,11 @@ $TOKEN
 fi
 
 # 3. данные и модель
-[ -f artifact/model.joblib ] || { echo "→ dvc pull"; $PY -m dvc pull -q; }
+[ -f artifact/model.joblib ] || { echo "→ dvc pull"; $PY -m dvc pull -q || {
+  echo "Не удалось скачать данные и модель. DVC remote — локальная папка ../dvc-storage рядом с репозиторием:"
+  echo "скопируйте её с компьютера автора (см. readme.md, «Первый запуск»)"
+  exit 1
+}; }
 
 # 4. docker
 if ! docker info >/dev/null 2>&1; then
@@ -51,8 +54,6 @@ if ! curl -sf "http://127.0.0.1:5001/api/2.0/mlflow/registered-models/alias?name
   MLFLOW_TRACKING_URI=http://127.0.0.1:5001 $PY -m dvc repro -f train
   curl -sf -XPOST -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/admin/reload >/dev/null || true
 fi
-
-[ "$1" = "--watch" ] && ./scripts/install_watcher.sh
 
 cat <<MSG
 

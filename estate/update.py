@@ -6,10 +6,10 @@
 Шаги:
   1. дождаться, пока файлы в data/raw/cian/ перестанут меняться (браузер докачивает выгрузку);
   2. dvc add data/raw/cian; если ничего не изменилось — выход;
-  3. dvc repro: cian → validate (плохая партия останавливает всё) → build → train → rag_index;
+  3. dvc repro: inpars, cian → validate (плохая партия останавливает всё) → build → train → rag_index;
   4. если новая модель стала champion — POST /admin/reload в запущенные сервисы;
   5. dvc push + git commit указателей DVC и метрик.
-Запускается вручную или автоматически при появлении файлов (scripts/install_watcher.sh).
+Запускается вручную; новую версию датасета сначала выбирают: python -m estate.data.inpars --pin-latest.
 """
 import argparse
 import fcntl
@@ -27,7 +27,8 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data/raw/cian"
-TRACKED = ["data/raw/cian.dvc", "dvc.lock", "metrics.json", "reports/cian_batch.json"]
+TRACKED = ["data/raw/cian.dvc", "params.yaml", "dvc.lock", "metrics.json",
+           "reports/cian_batch.json", "reports/inpars_batch.json"]
 TEMP_SUFFIXES = (".crdownload", ".part", ".download", ".tmp")
 
 log = logging.getLogger("estate.update")
@@ -66,7 +67,9 @@ def wait_until_stable(folder, quiet_sec=10, timeout_sec=600, sleep=time.sleep):
 
 def run(cmd, check=True):
     log.info("$ %s", " ".join(cmd))
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    # Стадии в dvc.yaml вызывают просто python: он должен быть тем же, что запустил обновление
+    env = {**os.environ, "PATH": f"{Path(sys.executable).parent}{os.pathsep}{os.environ.get('PATH', '')}"}
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
     output = (proc.stdout + proc.stderr).strip()
     for line in output.splitlines():
         log.info("  %s", line)

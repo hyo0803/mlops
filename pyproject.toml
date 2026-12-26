@@ -8,3 +8,4 @@ ignore = ["E402"]              # Разрешаем импорты не в са�
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+testpaths = ["tests"]  # у estate-collector свои зависимости и свой запуск тестов

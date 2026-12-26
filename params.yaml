@@ -1,7 +1,9 @@
 train:
   data: data/processed/listings.csv
-  max_rows: 200000     # подвыборка для скорости; null — весь датасет
+  max_rows: null       # весь датасет; число — подвыборка для скорости
   test_size: 0.2
+  fresh_days: 14       # последние N дней не идут в train: на них проверяется текущий рынок
+  min_fresh_rows: 500  # меньше — champion выбирается по старому holdout
   n_folds: 5
   random_state: 42
   min_gain_mae: 0.01   # новая модель — champion, если MAE лучше на 1% и MAPE не хуже
@@ -10,6 +12,9 @@ train:
     max_depth: 14
     min_samples_leaf: 20
     max_features: 0.5
+
+inpars:
+  export: exports/listings-20261225T141645Z.csv.gz  # обновить: python -m estate.data.inpars --pin-latest
 
 validate:
   min_geocoded_share: 0.7     # доля адресов, для которых нашлись координаты

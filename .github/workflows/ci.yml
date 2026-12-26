@@ -50,6 +50,29 @@ jobs:
           APP_TOKEN: "test-ci-token"
         run: pytest -v
 
+  test-collector:
+    name: Тесты сборщика данных
+    runs-on: ubuntu-latest
+    needs: lint
+    defaults:
+      run:
+        working-directory: estate-collector
+
+    steps:
+      - name: Checkout репозитория
+        uses: actions/checkout@v4
+
+      - name: Установка Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Установка зависимостей
+        run: pip install -r requirements-dev.txt
+
+      - name: Запуск тестов
+        run: pytest -v
+
   docker-build:
     name: Сборка Docker-образа
     runs-on: ubuntu-latest
