@@ -33,6 +33,9 @@ git clone https://github.com/hyo0803/mlops.git && cd mlops
 запускает Docker, поднимает сервис, MLflow, Prometheus и Grafana, а при пустом MLflow обучает модель.
 Повторный запуск ничего не пересоздаёт.
 
+Хранилище DVC — локальная папка `../dvc-storage` рядом с репозиторием, в git её нет. На другом компьютере
+её нужно скопировать, иначе `dvc pull` не найдёт данные и модель. Тестам (`pytest`) данные не нужны.
+
 - сервис: http://127.0.0.1:8000, журнал запросов: http://127.0.0.1:8000/dashboard
 - Grafana: http://127.0.0.1:3000 (admin / admin), Prometheus: http://127.0.0.1:9090
 - MLflow: http://127.0.0.1:5001
@@ -58,6 +61,7 @@ curl -X POST http://127.0.0.1:5050/api/numbers \
 | Мониторинг, CI/CD | `sem4-monitoring-ci` | [docs/sem4-monitoring-ci.md](docs/sem4-monitoring-ci.md) |
 | RAG-чат | `sem5-rag` | [docs/sem5-rag.md](docs/sem5-rag.md) |
 | Автообновление модели | `auto-retrain` | [docs/auto-retrain.md](docs/auto-retrain.md) |
+| Новый сбор данных, оценка на свежем рынке | `temporal-eval` | [docs/temporal-eval.md](docs/temporal-eval.md) |
 
 ## Содержание курса
 

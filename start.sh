@@ -31,7 +31,11 @@ $TOKEN
 fi
 
 # 3. данные и модель
-[ -f artifact/model.joblib ] || { echo "→ dvc pull"; $PY -m dvc pull -q; }
+[ -f artifact/model.joblib ] || { echo "→ dvc pull"; $PY -m dvc pull -q || {
+  echo "Не удалось скачать данные и модель. DVC remote — локальная папка ../dvc-storage рядом с репозиторием:"
+  echo "скопируйте её с компьютера автора (см. readme.md, «Первый запуск»)"
+  exit 1
+}; }
 
 # 4. docker
 if ! docker info >/dev/null 2>&1; then

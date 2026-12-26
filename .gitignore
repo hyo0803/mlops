@@ -9,3 +9,4 @@ __pycache__/
 .env
 docs/status/
 artifact/candidates/
+.DS_Store
